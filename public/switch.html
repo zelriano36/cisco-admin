@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Switch</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header id="nav" class="bar"></header>
+<main>
+  <p id="error" class="err"></p>
+  <p id="notice" class="ok" style="display:none;padding:.5rem .8rem;border-radius:6px"></p>
+  <h1 id="title">Switch</h1>
+  <div class="toolbar">
+    <button id="refresh" class="primary">Actualiser</button>
+    <label><input type="checkbox" id="auto"> Auto (30 s)</label>
+    <span id="stamp" class="muted"></span>
+  </div>
+  <div id="tables"></div>
+</main>
+<script type="module">
+import { $, api, el, badge, fillTable, filterRows, guarded, showError, initPage } from '/common.js';
+
+const user = await initPage();
+const isAdmin = user.role === 'admin';
+const id = decodeURIComponent(location.pathname.split('/').filter(Boolean).at(-1));
+const PROTECTED = new Set(['Fa0/1', 'Fa0/2']);
+
+document.title = `Switch ${id}`;
+$('title').textContent = `Switch ${id}`;
+
+function notice(msg) {
+  const n = $('notice');
+  n.textContent = msg;
+  n.style.display = msg ? 'block' : 'none';
+}
+
+function portAction(port, body, label) {
+  return guarded(async () => {
+    notice('');
+    await api(`/api/switches/${encodeURIComponent(id)}/port`, {
+      method: 'PATCH',
+      body: { port, ...body },
+    });
+    notice(`${port} : ${label} (vérifié sur le switch)`);
+    await loadTables();
+  });
+}
+
+function portActions(headers, row) {
+  const get = (name) => row[headers.indexOf(name)] ?? '';
+  const port = get('Port');
+  const vlan = get('Vlan').toLowerCase();
+  const status = get('Status').toLowerCase();
+
+  if (PROTECTED.has(port) || vlan === 'trunk') {
+    return el('td', { className: 'muted', textContent: 'verrouillé' });
+  }
+
+  const isDisabled = status === 'disabled';
+  return el('td', {},
+    el('button', {
+      textContent: 'VLAN…',
+      onclick: () => {
+        const value = prompt(`VLAN pour ${port} (2-4094) ?`);
+        if (!value) return;
+        const n = Number(value);
+        if (!Number.isInteger(n)) return showError('VLAN invalide');
+        if (confirm(`Affecter ${port} au VLAN ${n} ?`)) portAction(port, { vlan: n }, `VLAN ${n}`);
+      },
+    }),
+    el('button', {
+      className: isDisabled ? '' : 'danger',
+      textContent: isDisabled ? 'Activer' : 'Désactiver',
+      onclick: () => {
+        if (confirm(`${isDisabled ? 'Activer' : 'Désactiver'} le port ${port} ?`)) {
+          portAction(port, { enabled: isDisabled }, isDisabled ? 'activé' : 'désactivé');
+        }
+      },
+    }),
+  );
+}
+const PROTECTED_VLANS = new Set([1, 99]);
+const isReservedVlan = (n) => n >= 1002 && n <= 1005;
+
+function vlanAction(method, suffix, body, label) {
+  return guarded(async () => {
+    notice('');
+    await api(`/api/switches/${encodeURIComponent(id)}/vlans${suffix}`, { method, body });
+    notice(`${label} (vérifié sur le switch)`);
+    await loadTables();
+  });
+}
+
+function vlanActions(headers, row) {
+  const vlanId = Number(row[headers.indexOf('VLAN')]);
+  const name = row[headers.indexOf('Name')];
+
+  if (PROTECTED_VLANS.has(vlanId) || isReservedVlan(vlanId)) {
+    return el('td', { className: 'muted', textContent: 'verrouillé' });
+  }
+  return el('td', {},
+    el('button', {
+      textContent: 'Renommer',
+      onclick: () => {
+        const newName = prompt(`Nouveau nom pour le VLAN ${vlanId}`, name);
+        if (!newName || newName === name) return;
+        vlanAction('PATCH', `/${vlanId}`, { name: newName.trim() }, `VLAN ${vlanId} renommé en ${newName.trim()}`);
+      },
+    }),
+    el('button', {
+      className: 'danger',
+      textContent: 'Supprimer',
+      onclick: () => {
+        if (confirm(`Supprimer le VLAN ${vlanId} (${name}) ?`)) {
+          vlanAction('DELETE', `/${vlanId}`, undefined, `VLAN ${vlanId} supprimé`);
+        }
+      },
+    }),
+  );
+}
+
+function createVlanForm() {
+  const idInput = el('input', { type: 'number', placeholder: 'ID (2-4094)', min: 2, max: 4094, required: true });
+  const nameInput = el('input', { placeholder: 'Nom (lettres, chiffres, - _)', maxLength: 32, required: true });
+  return el('form', {
+    className: 'inline',
+    onsubmit: (ev) => {
+      ev.preventDefault();
+      const vlanId = Number(idInput.value);
+vlanAction('POST', '', { id: vlanId, name: nameInput.value.trim() }, `VLAN ${vlanId} créé`);    },
+  }, idInput, nameInput, el('button', { className: 'primary', textContent: 'Créer un VLAN' }));
+}
+function renderSwitchTable({ command, headers, rows }) {
+  const portMode = isAdmin && headers.includes('Port') && headers.includes('Vlan');
+  const vlanMode = isAdmin && headers.includes('VLAN') && headers.includes('Ports');
+
+  const table = el('table');
+  fillTable(
+    table,
+    portMode || vlanMode ? [...headers, 'Actions'] : headers,
+    rows.map((r) => el('tr', {},
+      ...r.map((cell, i) =>
+        el('td', {}, headers[i] === 'Status' ? badge(cell) : document.createTextNode(cell))),
+      ...(portMode ? [portActions(headers, r)] : []),
+      ...(vlanMode ? [vlanActions(headers, r)] : []),
+    )),
+  );
+
+  const search = el('input', { placeholder: 'Filtrer…', oninput: (e) => filterRows(table, e.target.value) });
+  return el('div', { className: 'card' },
+    el('h2', {}, command, el('small', { textContent: `${rows.length} lignes` }), search),
+    table,
+    ...(vlanMode ? [createVlanForm()] : []),
+  );
+}
+
+async function loadTables() {
+  const { host, fetchedAt, tables } = await api(`/api/switches/${encodeURIComponent(id)}/tables`);
+  $('title').textContent = `Switch ${id} · ${host}`;
+  $('stamp').textContent = `Mis à jour : ${new Date(fetchedAt).toLocaleTimeString('fr-FR')}`;
+  $('tables').replaceChildren(...tables.map(renderSwitchTable));
+}
+
+const load = () => guarded(loadTables);
+
+let timer;
+$('refresh').addEventListener('click', load);
+$('auto').addEventListener('change', (e) => {
+  clearInterval(timer);
+  if (e.target.checked) timer = setInterval(load, 30000);
+});
+load();
+</script>
+</body>
+</html>

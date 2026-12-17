@@ -1,4 +1,3 @@
-
 import ssh2 from 'ssh2';
 import config from '../config.js';
 
@@ -11,35 +10,23 @@ import {
 
 const { Client } = ssh2;
 
-// Détection des invites IOS :
-// SW1>
-// SW1#
-// SW1(config)#
-// SW1(config-if)#
+// Invites IOS : SW1>  SW1#  SW1(config)#  SW1(config-if)#
 const PROMPT_RE = /^[\w.-]+(?:\([\w./:-]+\))?[>#]\s*$/;
 
 const IOS_ERROR_RE = /^% .+/m;
 
 // Algorithmes historiques nécessaires à certains équipements Cisco.
 const legacyAlgorithms = {
-  kex: {
-    append: ['diffie-hellman-group14-sha1'],
-  },
-  serverHostKey: {
-    append: ['ssh-rsa'],
-  },
-  hmac: {
-    append: ['hmac-sha1'],
-  },
+  kex: { append: ['diffie-hellman-group14-sha1'] },
+  serverHostKey: { append: ['ssh-rsa'] },
+  hmac: { append: ['hmac-sha1'] },
 };
 
 // Conversion du hash SSH en empreinte SHA256.
 function toFingerprint(hexHash) {
   return (
     'SHA256:' +
-    Buffer.from(hexHash, 'hex')
-      .toString('base64')
-      .replace(/=+$/, '')
+    Buffer.from(hexHash, 'hex').toString('base64').replace(/=+$/, '')
   );
 }
 
@@ -50,7 +37,7 @@ function clean(raw) {
     .replace(/\r/g, '');
 }
 
-// Récupération de la dernière ligne non vide.
+// Dernière ligne non vide.
 function getLastLine(raw) {
   const lines = clean(raw)
     .split('\n')
@@ -60,26 +47,22 @@ function getLastLine(raw) {
   return lines.at(-1) ?? '';
 }
 
-// Vérification de l'invite IOS.
 function hasPrompt(raw) {
   return PROMPT_RE.test(getLastLine(raw));
 }
 
-// Nettoyage de la sortie d'une commande.
+// Retire l'écho de la commande et l'invite finale.
 function stripEchoAndPrompt(raw, command) {
   const lines = clean(raw).split('\n');
 
-  // Retirer les lignes vides à la fin.
   while (lines.length && !lines.at(-1).trim()) {
     lines.pop();
   }
 
-  // Retirer l'invite IOS.
   if (lines.length && PROMPT_RE.test(lines.at(-1).trim())) {
     lines.pop();
   }
 
-  // Retirer l'écho de la commande.
   if (lines.length && lines[0].trim() === command) {
     lines.shift();
   }
@@ -87,7 +70,6 @@ function stripEchoAndPrompt(raw, command) {
   return lines.join('\n').trim();
 }
 
-// Vérification des commandes reçues.
 // Les commandes doivent être construites côté backend.
 function validateCommands(commands) {
   if (!Array.isArray(commands) || commands.length === 0) {
@@ -108,10 +90,9 @@ function validateCommands(commands) {
 /**
  * Exécute plusieurs commandes IOS dans une seule session SSH.
  *
- * @param {object} target
+ * @param {object} target  { host, port, fingerprint, username?, password? }
  * @param {string[]} commands
  * @param {object} options
- *
  * @returns {Promise<Array<{command: string, output: string}>>}
  */
 export function runCommands(
@@ -132,9 +113,7 @@ export function runCommands(
   }
 
   if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) {
-    return Promise.reject(
-      new TypeError('Délai SSH invalide'),
-    );
+    return Promise.reject(new TypeError('Délai SSH invalide'));
   }
 
   return new Promise((resolve, reject) => {
@@ -175,35 +154,23 @@ export function runCommands(
       }
 
       if (err.level === 'client-authentication') {
-        return finish(
-          new SshError('Authentification SSH refusée'),
-        );
+        return finish(new SshError('Authentification SSH refusée'));
       }
 
-      finish(
-        new SshError(`Connexion SSH impossible : ${err.message}`),
-      );
+      finish(new SshError(`Connexion SSH impossible : ${err.message}`));
     });
 
     conn.on('close', () => {
-      finish(
-        new SshError('Connexion fermée par le switch'),
-      );
+      finish(new SshError('Connexion fermée par le switch'));
     });
 
     conn.on('ready', () => {
       conn.shell(
-        {
-          term: 'vt100',
-          cols: 200,
-          rows: 50,
-        },
+        { term: 'vt100', cols: 200, rows: 50 },
         (err, stream) => {
           if (err) {
             return finish(
-              new SshError(
-                `Ouverture du shell impossible : ${err.message}`,
-              ),
+              new SshError(`Ouverture du shell impossible : ${err.message}`),
             );
           }
 
@@ -231,34 +198,24 @@ export function runCommands(
 
             // Protection contre une sortie anormalement volumineuse.
             if (buffer.length > 2 * 1024 * 1024) {
-              finish(
-                new SshError('Sortie IOS trop volumineuse'),
-              );
+              finish(new SshError('Sortie IOS trop volumineuse'));
               return;
             }
 
             checkPrompt();
           });
 
-          stream.on('error', (err) => {
-            finish(
-              new SshError(
-                `Erreur du shell SSH : ${err.message}`,
-              ),
-            );
+          stream.on('error', (e) => {
+            finish(new SshError(`Erreur du shell SSH : ${e.message}`));
           });
 
           stream.on('close', () => {
-            finish(
-              new SshError('Session fermée par le switch'),
-            );
+            finish(new SshError('Session fermée par le switch'));
           });
 
           (async () => {
             try {
-              // Attendre l'invite initiale.
               const banner = await waitForPrompt();
-
               const prompt = getLastLine(banner);
 
               // Le compte doit déjà disposer du privilège 15.
@@ -271,43 +228,27 @@ export function runCommands(
               const results = [];
 
               // Désactivation de la pagination IOS.
-              const allCommands = [
-                'terminal length 0',
-                ...commands,
-              ];
+              const allCommands = ['terminal length 0', ...commands];
 
               for (const command of allCommands) {
                 stream.write(command + '\n');
 
                 const raw = await waitForPrompt();
+                const output = stripEchoAndPrompt(raw, command);
 
-                const output = stripEchoAndPrompt(
-                  raw,
-                  command,
-                );
-
-                // Détection des erreurs IOS.
                 const iosError = output.match(IOS_ERROR_RE);
 
                 if (iosError) {
-                  throw new IosCommandError(
-                    command,
-                    iosError[0],
-                  );
+                  throw new IosCommandError(command, iosError[0]);
                 }
 
-                results.push({
-                  command,
-                  output,
-                });
+                results.push({ command, output });
               }
 
-              // Fermeture de la session.
               stream.write('exit\n');
 
-              // On retire le résultat de terminal length 0.
+              // On retire le résultat de "terminal length 0".
               finish(null, results.slice(1));
-
             } catch (error) {
               finish(error);
             }
@@ -316,28 +257,22 @@ export function runCommands(
       );
     });
 
-    // Connexion SSH.
     conn.connect({
       host: target.host,
       port: target.port ?? 22,
 
-      username: config.ssh.user,
-      password: config.ssh.password,
+      // Identifiants propres au switch, sinon ceux du .env.
+      username: target.username ?? config.ssh.user,
+      password: target.password ?? config.ssh.password,
 
       readyTimeout: timeoutMs,
-
       hostHash: 'sha256',
 
-      algorithms: config.ssh.legacyAlgorithms
-        ? legacyAlgorithms
-        : undefined,
+      algorithms: config.ssh.legacyAlgorithms ? legacyAlgorithms : undefined,
 
       // Vérification stricte de l'identité du switch.
       hostVerifier: (hash) => {
-        const receivedFingerprint = toFingerprint(hash);
-
-        const valid =
-          receivedFingerprint === target.fingerprint;
+        const valid = toFingerprint(hash) === target.fingerprint;
 
         if (!valid) {
           hostKeyRejected = true;

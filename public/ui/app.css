@@ -1,0 +1,66 @@
+:root {
+  --bg: #f4f6f8; --card: #fff; --text: #1c2430; --muted: #6b7686; --line: #dfe4ea;
+  --ok: #1f9d55; --warn: #d98b00; --bad: #d64545; --off: #8a94a3; --idle: #b8c1cc; --acc: #2b6cb0;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #12161c; --card: #1b212b; --text: #e6ebf2; --muted: #93a0b2; --line: #2b3441; --acc: #63a4ff; --idle: #4a5566; }
+}
+body { background: var(--bg); color: var(--text); }
+main { max-width: 1200px; margin: 0 auto; padding: 1rem; }
+.hidden { display: none !important; }
+.muted { color: var(--muted); }
+.err { color: var(--bad); }
+
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 1rem; margin: 1rem 0; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 1rem; }
+.card h3 { margin-top: 0; }
+.row { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin: .75rem 0; }
+.row.end { justify-content: flex-end; }
+.btn { display: inline-block; padding: .35rem .8rem; border: 1px solid var(--line); border-radius: 6px; text-decoration: none; color: var(--acc); }
+button.danger { color: var(--bad); }
+
+.sw-head { display: flex; flex-wrap: wrap; gap: .75rem; align-items: baseline; margin-bottom: .5rem; }
+.sw-head h1 { margin: 0; }
+.badge { padding: .2rem .6rem; border-radius: 999px; font-size: .85rem; color: #fff; }
+.badge.ok { background: var(--ok); } .badge.warn { background: var(--warn); }
+.badge.bad { background: var(--bad); } .badge.idle { background: var(--idle); }
+
+.tabs { display: flex; gap: .25rem; border-bottom: 1px solid var(--line); margin-bottom: 1rem; }
+.tab { padding: .5rem 1rem; text-decoration: none; color: var(--muted); border-bottom: 2px solid transparent; }
+.tab.on { color: var(--acc); border-bottom-color: var(--acc); }
+
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: .75rem; margin-bottom: 1rem; }
+.tile { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: .75rem; text-align: center; }
+.tile b { display: block; font-size: 1.6rem; }
+
+.pgrid { display: flex; flex-wrap: wrap; gap: 6px; }
+.pt { width: 46px; height: 38px; border-radius: 6px; border: 0; color: #fff; font-size: .75rem; cursor: pointer; }
+.pt.ok { background: var(--ok); } .pt.idle { background: var(--idle); }
+.pt.off { background: var(--off); } .pt.bad { background: var(--bad); }
+
+table { width: 100%; border-collapse: collapse; background: var(--card); }
+th, td { padding: .45rem .6rem; border-bottom: 1px solid var(--line); text-align: left; }
+.st { padding: .1rem .5rem; border-radius: 999px; font-size: .8rem; color: #fff; }
+.st.ok { background: var(--ok); } .st.idle { background: var(--idle); }
+.st.off { background: var(--off); } .st.bad { background: var(--bad); }
+
+.toast { position: fixed; right: 1rem; bottom: 1rem; z-index: 50; padding: .7rem 1rem; border-radius: 8px; color: #fff; max-width: 420px; }
+.toast.ok { background: var(--ok); } .toast.err { background: var(--bad); }
+
+dialog { border: 1px solid var(--line); border-radius: 12px; background: var(--card); color: var(--text); max-width: 720px; width: 94vw; padding: 1rem 1.25rem; }
+dialog::backdrop { background: rgba(0, 0, 0, .5); }
+.pform fieldset { border: 0; padding: 0; margin: 0; }
+.pform fieldset.sub { border: 1px solid var(--line); border-radius: 8px; padding: .5rem .75rem; margin-top: .75rem; }
+.f { display: flex; flex-direction: column; gap: .2rem; margin-bottom: .6rem; flex: 1; }
+.f span { font-size: .85rem; color: var(--muted); }
+.cols { display: flex; gap: .75rem; flex-wrap: wrap; }
+.chk { display: flex; align-items: center; gap: .4rem; margin: .4rem 1rem .4rem 0; }
+.kv { display: grid; grid-template-columns: max-content 1fr; gap: .15rem 1rem; margin: .5rem 0; }
+.kv dt { color: var(--muted); } .kv dd { margin: 0; }
+pre.cfg { background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: .5rem; max-height: 180px; overflow: auto; }
+
+.dgroup { margin-bottom: .8rem; }
+.dsec { font-weight: 600; margin-bottom: .2rem; }
+.dl { font-family: monospace; white-space: pre-wrap; padding: 0 .5rem; }
+.dl.add { background: rgba(31, 157, 85, .18); }
+.dl.del { background: rgba(214, 69, 69, .18); }

@@ -1,40 +1,62 @@
-
 import dotenv from 'dotenv';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-// Chemin absolu vers la racine du projet
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-dotenv.config({
-  path: path.resolve(__dirname, '../.env'),
-});
+dotenv.config({ path: path.resolve(__dirname, '../.env') });
 
 const required = [
   'SW1_HOST',
   'SW1_FINGERPRINT',
   'SSH_USER',
   'SSH_PASSWORD',
+  'SESSION_SECRET',
 ];
 
-const missing = required.filter(
-  (key) => !process.env[key]?.trim()
-);
-
+const missing = required.filter((key) => !process.env[key]?.trim());
 if (missing.length > 0) {
-  throw new Error(
-    `Variables manquantes dans .env : ${missing.join(', ')}`
-  );
+  throw new Error(`Variables manquantes dans .env : ${missing.join(', ')}`);
+}
+if (process.env.SESSION_SECRET.length < 32) {
+  throw new Error('SESSION_SECRET trop court (min. 32 caractères)');
 }
 
+const posInt = (name, def) => {
+  const raw = process.env[name];
+  if (raw === undefined || raw === '') return def;
+  const n = Number(raw);
+  if (!Number.isInteger(n) || n <= 0) {
+    throw new Error(`${name} doit être un entier positif`);
+  }
+  return n;
+};
+
 const config = {
+  port: posInt('PORT', 3443),
+  host: process.env.HOST || 'localhost',
+  tlsKey: process.env.TLS_KEY,
+  tlsCert: process.env.TLS_CERT,
+  dataDir: process.env.DATA_DIR || path.resolve(__dirname, '../data'),
+
+  session: {
+    secret: process.env.SESSION_SECRET,
+    ttlMs: posInt('SESSION_TTL_MINUTES', 60) * 60 * 1000,
+  },
+  login: {
+    maxFailures: posInt('LOGIN_MAX_FAILURES', 5),
+    lockMs: posInt('LOGIN_LOCK_MINUTES', 15) * 60 * 1000,
+  },
+  journal: {
+    maxBytes: posInt('JOURNAL_MAX_MB', 2) * 1024 * 1024,
+    maxFiles: posInt('JOURNAL_MAX_FILES', 3), // archives conservées
+  },
   ssh: {
     user: process.env.SSH_USER,
     password: process.env.SSH_PASSWORD,
     timeoutMs: Number(process.env.SSH_TIMEOUT_MS ?? 15000),
-    legacyAlgorithms:
-      process.env.SSH_LEGACY_ALGORITHMS === 'true',
+    legacyAlgorithms: process.env.SSH_LEGACY_ALGORITHMS === 'true',
   },
 
   // Provisoire : plus tard, les switchs viendront de data/switches.json

@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cisco admin</title>
+<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/ui/app.css">
+</head>
+<body>
+
+<div id="login" class="login-wrap hidden">
+  <form id="loginForm">
+    <h2 style="margin:0">Cisco admin</h2>
+    <input name="username" placeholder="Utilisateur" autocomplete="username" required>
+    <input name="password" type="password" placeholder="Mot de passe" autocomplete="current-password" required>
+    <button class="primary">Se connecter</button>
+    <p id="loginError" class="err"></p>
+  </form>
+</div>
+
+<div id="app" class="hidden">
+  <header id="nav" class="bar"></header>
+  <main>
+    <p id="error" class="err"></p>
+    <div id="toast" class="toast hidden"></div>
+    <div id="view"></div>
+  </main>
+</div>
+
+<dialog id="dlg"></dialog>
+
+<script type="module" src="/ui/app.js"></script>
+</body>
+</html>

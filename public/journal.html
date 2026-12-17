@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Journal</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header id="nav" class="bar"></header>
+<main>
+  <p id="error" class="err"></p>
+  <h1>Journal</h1>
+  <div class="toolbar">
+    <button id="refresh" class="primary">Actualiser</button>
+    <label>Afficher
+      <select id="limit"><option>50</option><option selected>100</option><option>200</option><option>500</option></select>
+    </label>
+    <input id="filter" placeholder="Filtrer (événement, utilisateur…)">
+  </div>
+  <div class="card"><table id="journalTable"></table></div>
+</main>
+
+<script type="module">
+import { $, api, el, fillTable, filterRows, guarded, initPage } from '/common.js';
+
+await initPage({ admin: true });
+
+function load() {
+  return guarded(async () => {
+    const { entries } = await api(`/api/journal?limit=${$('limit').value}`);
+    const rows = entries.map((e) => el('tr', {},
+      el('td', { textContent: new Date(e.ts).toLocaleString('fr-FR') }),
+      el('td', { textContent: e.event }),
+      el('td', { textContent: e.username ?? e.user ?? e.by ?? '' }),
+      el('td', { textContent: e.ip ?? e.target ?? '' }),
+      el('td', { textContent: ['status', 'method', 'path', 'reason', 'fields']
+        .filter((k) => e[k] !== undefined).map((k) => `${k}=${e[k]}`).join(' ') }),
+    ));
+    fillTable($('journalTable'), ['Date', 'Événement', 'Utilisateur', 'IP / cible', 'Détails'], rows);
+    filterRows($('journalTable'), $('filter').value);
+  });
+}
+
+$('refresh').addEventListener('click', load);
+$('limit').addEventListener('change', load);
+$('filter').addEventListener('input', (e) => filterRows($('journalTable'), e.target.value));
+load();
+</script>
+</body>
+</html>

@@ -1,0 +1,39 @@
+:root{--bg:#f3f4f6;--card:#fff;--ink:#111827;--muted:#6b7280;--line:#e5e7eb;--brand:#1d4ed8;--dark:#111827}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,sans-serif;background:var(--bg);color:var(--ink)}
+.hidden{display:none!important}
+a{color:var(--brand)}
+button,input,select{font:inherit;padding:.45rem .8rem;border-radius:6px;border:1px solid var(--line);background:#fff}
+button{cursor:pointer}button:hover{background:#f9fafb}
+button.primary{background:var(--brand);color:#fff;border-color:var(--brand)}
+button.danger{color:#b91c1c}
+.err{color:#b91c1c;min-height:1.2em;margin:.5rem 0}
+.muted{color:var(--muted)}
+
+header.bar{background:var(--dark);color:#fff;display:flex;align-items:center;gap:1.2rem;padding:.7rem 1.5rem;flex-wrap:wrap}
+header.bar strong{margin-right:.5rem}
+header.bar a{color:#d1d5db;text-decoration:none;padding:.2rem 0;border-bottom:2px solid transparent}
+header.bar a.active,header.bar a:hover{color:#fff;border-bottom-color:#60a5fa}
+header.bar .spacer{flex:1}
+header.bar .muted{color:#9ca3af}
+main{padding:1.5rem;max-width:1300px;margin:auto}
+
+.login-wrap{display:grid;place-items:center;min-height:100vh}
+.login-wrap form{background:var(--card);padding:2rem;border-radius:12px;box-shadow:0 4px 20px rgba(0,0,0,.08);display:grid;gap:.7rem;width:320px}
+
+.toolbar{display:flex;gap:.6rem;align-items:center;flex-wrap:wrap;margin:.5rem 0 1rem}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:1rem}
+.card{background:var(--card);border-radius:10px;box-shadow:0 1px 3px rgba(0,0,0,.08);margin-bottom:1.5rem;overflow:auto}
+.cards .card{margin:0;padding:1rem 1.2rem}
+.card h2{margin:0;padding:.9rem 1rem;font-size:1rem;display:flex;gap:.8rem;align-items:center;flex-wrap:wrap}
+.card h2 small{color:var(--muted);font-weight:400}
+.card h2 input{margin-left:auto}
+table{border-collapse:collapse;width:100%}
+th,td{padding:.5rem .8rem;text-align:left;border-top:1px solid var(--line);font-size:.88rem;word-break:break-word}
+th{background:#f9fafb;color:var(--muted);font-weight:600;position:sticky;top:0}
+tr:hover td{background:#fafafa}
+td button{padding:.2rem .5rem;font-size:.8rem;margin-right:.2rem}
+.b{padding:.1rem .55rem;border-radius:999px;font-size:.78rem}
+.ok{background:#d1fae5;color:#065f46}.idle{background:#e5e7eb;color:#374151}
+.bad{background:#fee2e2;color:#991b1b}.warn{background:#fef3c7;color:#92400e}
+form.inline{display:flex;gap:.5rem;flex-wrap:wrap;padding:1rem}

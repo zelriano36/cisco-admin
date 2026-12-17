@@ -1,10 +1,11 @@
-
 {
   "name": "cisco-admin",
   "version": "1.0.0",
   "description": "Application web d'administration de switches Cisco via SSH",
   "main": "src/server.js",
   "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
     "test": "node --test"
   },
   "keywords": [],
@@ -21,4 +22,3 @@
     "ssh2": "^1.17.0"
   }
 }
-

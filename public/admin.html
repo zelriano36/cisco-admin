@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Administration</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header id="nav" class="bar"></header>
+<main>
+  <p id="error" class="err"></p>
+  <h1>Administration</h1>
+
+  <div class="card">
+    <h2>Utilisateurs</h2>
+    <table id="usersTable"></table>
+  </div>
+
+  <div class="card">
+    <h2>Créer un utilisateur</h2>
+    <form id="createUserForm" class="inline">
+      <input name="username" placeholder="Nom" required>
+      <input name="password" type="password" placeholder="Mot de passe (12 car. min.)" autocomplete="new-password" required>
+      <select name="role"><option value="viewer">viewer</option><option value="admin">admin</option></select>
+      <button class="primary">Créer</button>
+    </form>
+  </div>
+</main>
+
+<script type="module">
+import { $, api, el, badge, fillTable, guarded, initPage } from '/common.js';
+
+await initPage({ admin: true });
+
+const act = (fn) => guarded(async () => { await fn(); await loadUsers(); });
+
+async function loadUsers() {
+  const { users } = await api('/api/users');
+  const rows = users.map((u) => el('tr', {},
+    el('td', { textContent: u.username }),
+    el('td', { textContent: u.role }),
+    el('td', {}, badge(u.disabled ? 'disabled' : 'active')),
+    el('td', { textContent: new Date(u.createdAt).toLocaleString('fr-FR') }),
+    el('td', {},
+      el('button', {
+        textContent: u.role === 'admin' ? '→ viewer' : '→ admin',
+        onclick: () => act(() => api(`/api/users/${u.id}`, { method: 'PATCH', body: { role: u.role === 'admin' ? 'viewer' : 'admin' } })),
+      }),
+      el('button', {
+        textContent: u.disabled ? 'Activer' : 'Désactiver',
+        onclick: () => act(() => api(`/api/users/${u.id}`, { method: 'PATCH', body: { disabled: !u.disabled } })),
+      }),
+      el('button', {
+        textContent: 'Mot de passe',
+        onclick: () => {
+          const password = prompt(`Nouveau mot de passe pour ${u.username} (12 caractères min.)`);
+          if (password) act(() => api(`/api/users/${u.id}`, { method: 'PATCH', body: { password } }));
+        },
+      }),
+      el('button', {
+        className: 'danger', textContent: 'Supprimer',
+        onclick: () => { if (confirm(`Supprimer ${u.username} ?`)) act(() => api(`/api/users/${u.id}`, { method: 'DELETE' })); },
+      }),
+    ),
+  ));
+  fillTable($('usersTable'), ['Utilisateur', 'Rôle', 'Statut', 'Créé le', 'Actions'], rows);
+}
+
+$('createUserForm').addEventListener('submit', (ev) => {
+  ev.preventDefault();
+  const f = new FormData(ev.target);
+  act(async () => {
+    await api('/api/users', { method: 'POST',
+      body: { username: f.get('username'), password: f.get('password'), role: f.get('role') } });
+    ev.target.reset();
+  });
+});
+
+guarded(loadUsers);
+</script>
+</body>
+</html>
