@@ -577,3 +577,22 @@ function setupLogin() {
         method: 'POST',
         body: { username: f.get('username'), password: f.get('password') },
       });
+      setCsrf(data.csrfToken);
+      location.reload();
+    } catch (err) {
+      $('loginError').textContent = err.message;
+    }
+  });
+}
+
+const me = await getUser();
+if (!me) {
+  $('login').classList.remove('hidden');
+  setupLogin();
+} else {
+  const user = await initPage();
+  isAdmin = user.role === 'admin';
+  $('app').classList.remove('hidden');
+  window.addEventListener('hashchange', route);
+  route();
+}
