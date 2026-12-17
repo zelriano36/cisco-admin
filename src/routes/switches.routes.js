@@ -7,30 +7,35 @@ import { parseTable } from '../cisco/parsers.js';
 import { getSwitchInventory } from '../services/switch.service.js';
 import { setPortVlan, setPortState } from '../services/port.service.js';
 import { createVlan, renameVlan, deleteVlan } from '../services/vlan.service.js';
+import { getOverview, invalidateOverview } from '../services/overview.service.js';
+import { getConfigDiff, saveConfig } from '../services/config.service.js';
+import { getPortDetail, configurePort } from '../services/portConfig.service.js';
 import {
   listSwitches,
   createSwitch,
   updateSwitch,
   deleteSwitch,
+  toTarget,
 } from '../services/registry.service.js';
 import * as switchesStore from '../store/switches.store.js';
 import * as journal from '../services/journal.service.js';
 
 import requireRole from '../middlewares/requireRole.js';
-import { AppError, ValidationError } from '../errors.js';
+import { AppError, ForbiddenError, ValidationError } from '../errors.js';
 
 const router = express.Router();
 
 const COMMANDS = ['show vlan brief', 'show interfaces status'];
+const MANAGEMENT_PORTS = new Set(['fa0/1', 'fa0/2']);
 
 const cache = new Map();
 const inflight = new Map();
 const locks = new Map();
 
 async function resolveSwitch(rawId) {
-  const target = await switchesStore.findById(rawId);
-  if (!target) throw new AppError('Switch introuvable', 404, 'SWITCH_NOT_FOUND');
-  return { id: target.id, target };
+  const record = await switchesStore.findById(rawId);
+  if (!record) throw new AppError('Switch introuvable', 404, 'SWITCH_NOT_FOUND');
+  return { id: record.id, target: toTarget(record) };
 }
 
 async function fetchTables(id, target) {
@@ -50,16 +55,21 @@ async function fetchTables(id, target) {
   return inflight.get(id);
 }
 
-// Une seule écriture à la fois, par switch.
+// Une seule écriture à la fois, par switch. Les caches sont vidés ensuite.
 function exclusive(id, target, task) {
   const previous = locks.get(id) ?? Promise.resolve();
-  const run = previous.then(() => runWithTarget(target, task));
+  const run = previous
+    .then(() => runWithTarget(target, task))
+    .finally(() => {
+      cache.delete(id);
+      invalidateOverview(id);
+    });
   locks.set(id, run.catch(() => {}));
   return run;
 }
 
 function parseVlanId(raw) {
-  if (!/^\d{1,4}$/.test(String(raw))) throw new ValidationError('Identifiant VLAN invalide');
+  if (!/^[0-9]{1,4}$/.test(String(raw))) throw new ValidationError('Identifiant VLAN invalide');
   return Number(raw);
 }
 
@@ -81,6 +91,7 @@ router.patch('/:id', requireRole('admin'), async (req, res, next) => {
   try {
     const data = await updateSwitch(req.user, req.params.id, req.body);
     cache.delete(data.id);
+    invalidateOverview(data.id);
     res.json({ success: true, data });
   } catch (e) { next(e); }
 });
@@ -88,12 +99,14 @@ router.patch('/:id', requireRole('admin'), async (req, res, next) => {
 router.delete('/:id', requireRole('admin'), async (req, res, next) => {
   try {
     await deleteSwitch(req.user, req.params.id);
-    cache.delete(String(req.params.id).toUpperCase());
+    const id = String(req.params.id).toUpperCase();
+    cache.delete(id);
+    invalidateOverview(id);
     res.status(204).end();
   } catch (e) { next(e); }
 });
 
-/* ---------- Opérations sur un switch ---------- */
+/* ---------- Lecture d’un switch ---------- */
 
 router.post('/:id/probe', requireRole('admin'), async (req, res, next) => {
   try {
@@ -114,6 +127,31 @@ router.get('/:id/tables', async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
+router.get('/:id/overview', async (req, res, next) => {
+  try {
+    const { target } = await resolveSwitch(req.params.id);
+    res.json({ success: true, data: await getOverview(target) });
+  } catch (e) { next(e); }
+});
+
+router.get('/:id/port', async (req, res, next) => {
+  try {
+    const { target } = await resolveSwitch(req.params.id);
+    const data = await runWithTarget(target, () => getPortDetail(req.query.port));
+    res.json({ success: true, data });
+  } catch (e) { next(e); }
+});
+
+router.get('/:id/config', async (req, res, next) => {
+  try {
+    const { target } = await resolveSwitch(req.params.id);
+    const data = await runWithTarget(target, () => getConfigDiff());
+    res.json({ success: true, data });
+  } catch (e) { next(e); }
+});
+
+/* ---------- Écritures (admin) ---------- */
+
 router.patch('/:id/port', requireRole('admin'), async (req, res, next) => {
   try {
     const { id, target } = await resolveSwitch(req.params.id);
@@ -129,8 +167,29 @@ router.patch('/:id/port', requireRole('admin'), async (req, res, next) => {
         ? setPortVlan(port, vlan, req.user.username)
         : setPortState(port, enabled, req.user.username)
     );
-    cache.delete(id);
     res.json({ success: true, data: result });
+  } catch (e) { next(e); }
+});
+
+router.put('/:id/port', requireRole('admin'), async (req, res, next) => {
+  try {
+    const { id, target } = await resolveSwitch(req.params.id);
+    const { port, settings } = req.body ?? {};
+
+    if (MANAGEMENT_PORTS.has(String(port ?? '').trim().toLowerCase())) {
+      throw new ForbiddenError(`Le port ${port} est réservé à la gestion`);
+    }
+
+    const data = await exclusive(id, target, () => configurePort(port, settings, req.user.username));
+    res.json({ success: true, data });
+  } catch (e) { next(e); }
+});
+
+router.post('/:id/config/save', requireRole('admin'), async (req, res, next) => {
+  try {
+    const { id, target } = await resolveSwitch(req.params.id);
+    const data = await exclusive(id, target, () => saveConfig(req.user.username));
+    res.json({ success: true, data });
   } catch (e) { next(e); }
 });
 
@@ -144,7 +203,6 @@ router.post('/:id/vlans', requireRole('admin'), async (req, res, next) => {
     }
 
     const result = await exclusive(id, target, () => createVlan(vlanId, name, req.user.username));
-    cache.delete(id);
     res.status(201).json({ success: true, data: result });
   } catch (e) { next(e); }
 });
@@ -160,7 +218,6 @@ router.patch('/:id/vlans/:vlanId', requireRole('admin'), async (req, res, next) 
     }
 
     const result = await exclusive(id, target, () => renameVlan(vlanId, name, req.user.username));
-    cache.delete(id);
     res.json({ success: true, data: result });
   } catch (e) { next(e); }
 });
@@ -171,7 +228,6 @@ router.delete('/:id/vlans/:vlanId', requireRole('admin'), async (req, res, next)
     const vlanId = parseVlanId(req.params.vlanId);
 
     const result = await exclusive(id, target, () => deleteVlan(vlanId, req.user.username));
-    cache.delete(id);
     res.json({ success: true, data: result });
   } catch (e) { next(e); }
 });

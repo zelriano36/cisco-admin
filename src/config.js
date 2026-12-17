@@ -2,6 +2,8 @@ import dotenv from 'dotenv';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { storage } from './cisco/targetStore.js';
+
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
@@ -33,6 +35,13 @@ const posInt = (name, def) => {
   return n;
 };
 
+// SW1 du .env : repli quand aucun switch n’est ciblé par la requête.
+const sw1Env = {
+  host: process.env.SW1_HOST,
+  port: Number(process.env.SW1_PORT ?? 22),
+  fingerprint: process.env.SW1_FINGERPRINT,
+};
+
 const config = {
   port: posInt('PORT', 3443),
   host: process.env.HOST || 'localhost',
@@ -59,11 +68,10 @@ const config = {
     legacyAlgorithms: process.env.SSH_LEGACY_ALGORITHMS === 'true',
   },
 
-  // Provisoire : plus tard, les switchs viendront de data/switches.json
-  sw1: {
-    host: process.env.SW1_HOST,
-    port: Number(process.env.SW1_PORT ?? 22),
-    fingerprint: process.env.SW1_FINGERPRINT,
+  // Switch courant : celui défini par runWithTarget() pour la requête en cours,
+  // sinon SW1 du .env. Les services qui lisent config.sw1 suivent donc le switch choisi.
+  get sw1() {
+    return storage.getStore() ?? sw1Env;
   },
 };
 

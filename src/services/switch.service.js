@@ -1,14 +1,14 @@
-import config from '../config.js';
-
 import { runCommands } from '../cisco/sshClient.js';
+import { getTarget } from '../cisco/context.js';
 import { getInventoryCommands, SHOW_COMMANDS } from '../cisco/commands.js';
 import { parseInventory } from '../cisco/parsers.js';
 
 const PROTECTED_PORTS = new Set(['Fa0/1', 'Fa0/2']);
 
 export async function getSwitchInventory() {
+  const target = getTarget();
   const commands = getInventoryCommands();
-  const results = await runCommands(config.sw1, commands);
+  const results = await runCommands(target, commands);
 
   function getOutput(command) {
     const result = results.find((item) => item.command === command);
@@ -57,8 +57,8 @@ export async function getSwitchInventory() {
 
   return {
     switch: {
-      id: 'SW1',
-      host: config.sw1.host,
+      id: target.id ?? 'SW1',
+      host: target.host,
     },
     retrievedAt: new Date().toISOString(),
     vlans: inventory.vlans,
