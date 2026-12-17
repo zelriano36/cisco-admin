@@ -1,0 +1,24 @@
+
+{
+  "name": "cisco-admin",
+  "version": "1.0.0",
+  "description": "Application web d'administration de switches Cisco via SSH",
+  "main": "src/server.js",
+  "scripts": {
+    "test": "node --test"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "dependencies": {
+    "argon2": "^0.45.3",
+    "bcryptjs": "^3.0.3",
+    "dotenv": "^18.0.10",
+    "express": "^5.3.0",
+    "express-rate-limit": "^8.7.6",
+    "express-session": "^1.19.0",
+    "ssh2": "^1.17.0"
+  }
+}
+

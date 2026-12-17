@@ -1,0 +1,10 @@
+[
+  {
+    "id": "u_example",
+    "username": "admin",
+    "passwordHash": "$argon2id$v=19$m=65536,t=3,p=4$...",
+    "role": "admin",
+    "createdAt": "2026-12-16T14:44:00.000Z",
+    "disabled": false
+  }
+]
