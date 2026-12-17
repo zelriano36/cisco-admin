@@ -5,8 +5,15 @@ const enc = encodeURIComponent;
 const view = () => $('view');
 
 let isAdmin = false;
-const S = { id: null, sw: null, tab: 'overview', overview: null, config: null, badge: null };
+const S = {
+  id: null, sw: null, tab: 'overview', overview: null, config: null, badge: null,
+  selected: [], anchor: null, order: [], btns: new Map(), panel: null, panelToken: 0,
+};
 const base = () => `/api/switches/${enc(S.id)}`;
+
+// Ports de gestion : le serveur refuse de les configurer.
+const MGMT = new Set(['fa0/1', 'fa0/2']);
+const isMgmt = (p) => MGMT.has(String(p).toLowerCase());
 
 /* ---------- Utilitaires DOM ---------- */
 
@@ -23,8 +30,6 @@ function h(tag, props = {}, ...kids) {
 }
 const opt = (value, label, selected) => h('option', { value, selected: Boolean(selected) }, label);
 const field = (label, control) => h('label', { class: 'f' }, h('span', {}, label), control);
-const check = (name, label, checked) =>
-  h('label', { class: 'chk' }, h('input', { type: 'checkbox', name, checked: Boolean(checked) }), label);
 const sel = (name, options) => h('select', { name }, ...options);
 const statusClass = (s) => ({ connected: 'ok', notconnect: 'idle', disabled: 'off', 'err-disabled': 'bad' })[s] ?? 'idle';
 
@@ -51,6 +56,62 @@ async function run(fn, okMsg) {
 function afterWrite() {
   S.config = null;
   route();
+}
+
+/* ---------- Aide (F1) ---------- */
+
+function helpDialog() {
+  const dlg = $('dlg');
+  const sec = (title, ...lines) => h('section', { class: 'help-sec' },
+    h('h3', {}, title),
+    ...lines.map((l) => h('p', {}, l)));
+  const kbd = (t) => h('kbd', {}, t);
+
+  dlg.replaceChildren(
+    h('h2', {}, 'Aide : utiliser cisco-admin'),
+    h('div', { class: 'help' },
+      sec('1. Se repérer',
+        'La page d’un switch le dessine comme le vrai boîtier : les ports impairs sont en haut, les ports pairs en bas.',
+        'Vert = port connecté · Gris clair = libre · Gris foncé = désactivé · Rouge = en erreur. Survolez un port pour voir ses informations.'),
+      sec('2. Choisir des ports',
+        h('span', {}, kbd('Clic'), ' : sélectionne un seul port.'),
+        h('span', {}, kbd('Ctrl'), ' + ', kbd('Clic'), ' (', kbd('Cmd'), ' sur Mac) : ajoute ou retire un port de la sélection.'),
+        h('span', {}, kbd('Maj'), ' + ', kbd('Clic'), ' : sélectionne tous les ports entre le dernier clic et celui-ci.'),
+        h('span', {}, kbd('Échap'), ' : vide la sélection.')),
+      sec('3. Configurer',
+        'Sous le switch, le panneau « Interface » affiche les réglages des ports choisis.',
+        'Un seul port : les valeurs actuelles sont préremplies, modifiez ce que vous voulez puis cliquez sur « Appliquer ».',
+        'Plusieurs ports : tous les champs sont sur « Inchangé ». Seuls les champs que vous modifiez sont appliqués, à tous les ports sélectionnés, un par un.'),
+      sec('4. Enregistrer',
+        'Les changements sont actifs tout de suite mais perdus au redémarrage du switch tant qu’ils ne sont pas enregistrés.',
+        'Ouvrez l’onglet « Configuration », vérifiez les différences, puis cliquez sur « Enregistrer (write memory) ».'),
+      sec('5. Limites',
+        'Les ports Fa0/1 et Fa0/2 sont réservés à la gestion : ils sont hachurés et ne sont pas modifiables.',
+        'Un compte « lecteur » peut tout consulter mais ne peut rien modifier.'),
+      sec('6. Raccourcis',
+        h('span', {}, kbd('F1'), ' : ouvre ou ferme cette aide.'),
+        h('span', {}, kbd('Échap'), ' : ferme l’aide ou vide la sélection de ports.'))),
+    h('div', { class: 'row end' }, h('button', { class: 'primary', onclick: () => dlg.close() }, 'Fermer')),
+  );
+  dlg.showModal();
+}
+
+function setupKeys() {
+  document.addEventListener('keydown', (e) => {
+    const dlg = $('dlg');
+    if (e.key === 'F1') {
+      e.preventDefault();
+      if (dlg.open) dlg.close();
+      else helpDialog();
+      return;
+    }
+    if (e.key === 'Escape' && !dlg.open && S.id && S.selected.length) {
+      if (['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target?.tagName)) return;
+      S.selected = [];
+      S.anchor = null;
+      refreshSelection();
+    }
+  });
 }
 
 /* ---------- Accueil : liste et gestion des switchs ---------- */
@@ -152,7 +213,11 @@ async function homeView() {
   $('swCancel')?.addEventListener('click', reset);
 
   view().replaceChildren(
-    h('h1', {}, 'Switchs'),
+    h('div', { class: 'sw-head' },
+      h('h1', {}, 'Switchs'),
+      h('span', { class: 'spacer' }),
+      h('button', { onclick: helpDialog }, 'Aide (F1)'),
+    ),
     grid,
     isAdmin ? h('h2', {}, 'Ajouter ou modifier un switch') : null,
     isAdmin ? form : null,
@@ -205,12 +270,14 @@ async function switchView(id, tab) {
     }
     S.id = S.sw.id;
     S.config = null;
+    S.selected = [];
+    S.anchor = null;
   }
   S.tab = tab;
   S.overview = (await api(`${base()}/overview`)).data;
   S.badge = h('span', { class: 'badge idle' }, '');
 
-  const tabs = [['overview', 'Vue d’ensemble'], ['ports', 'Ports'], ['vlans', 'VLAN'], ['config', 'Configuration']];
+  const tabs = [['overview', 'Switch'], ['ports', 'Liste des ports'], ['vlans', 'VLAN'], ['config', 'Configuration']];
   const body =
     tab === 'ports' ? portsTab(S.overview)
     : tab === 'vlans' ? vlansTab(S.overview)
@@ -223,7 +290,9 @@ async function switchView(id, tab) {
       h('h1', {}, S.sw.name),
       h('span', { class: 'muted' }, `${S.sw.id} · ${S.sw.host}`),
       S.badge,
+      h('span', { class: 'spacer' }),
       h('button', { onclick: () => afterWrite() }, 'Actualiser'),
+      h('button', { onclick: helpDialog }, 'Aide (F1)'),
     ),
     h('nav', { class: 'tabs' },
       ...tabs.map(([k, label]) => h('a', { href: `#/s/${enc(S.id)}/${k}`, class: k === tab ? 'tab on' : 'tab' }, label))),
@@ -234,7 +303,79 @@ async function switchView(id, tab) {
   else setBadge();
 }
 
-/* ---------- Onglet : vue d'ensemble ---------- */
+/* ---------- Onglet : le switch (face avant + interface) ---------- */
+
+const GROUP_NAMES = { Fa: 'FastEthernet', Gi: 'GigabitEthernet', Te: 'TenGigabitEthernet', Fo: 'FortyGigabitEthernet', Twe: 'TwentyFiveGigE' };
+const portNums = (name) => (/\d+(?:\/\d+)+$/.exec(name)?.[0] ?? '0').split('/').map(Number);
+const cmpPorts = (a, b) => {
+  const x = portNums(a.port);
+  const y = portNums(b.port);
+  for (let i = 0; i < Math.max(x.length, y.length); i++) {
+    const d = (x[i] ?? 0) - (y[i] ?? 0);
+    if (d) return d;
+  }
+  return 0;
+};
+
+function faceplate(o) {
+  const groups = new Map();
+  for (const p of o.ports) {
+    const prefix = /^[A-Za-z]+/.exec(p.port)?.[0] ?? '?';
+    if (!groups.has(prefix)) groups.set(prefix, []);
+    groups.get(prefix).push(p);
+  }
+
+  S.btns = new Map();
+  S.order = [];
+
+  const groupEls = [...groups].map(([prefix, ports]) => {
+    ports.sort(cmpPorts);
+    ports.forEach((p) => S.order.push(p.port));
+    const grid = h('div', { class: `fgrid ${ports.length > 4 ? 'r2' : 'r1'}` },
+      ...ports.map((p) => {
+        const b = h('button', {
+          type: 'button',
+          class: `pt ${statusClass(p.status)}${isMgmt(p.port) ? ' lock' : ''}`,
+          title: `${p.port} · ${p.status} · VLAN ${p.vlan}${p.name ? ` · ${p.name}` : ''}${isMgmt(p.port) ? ' · port de gestion' : ''}`,
+          onclick: (e) => onPortClick(e, p.port),
+        }, p.port.replace(/^[A-Za-z]+/, ''));
+        S.btns.set(p.port, b);
+        return b;
+      }));
+    return h('div', { class: 'fgroup' }, h('small', {}, GROUP_NAMES[prefix] ?? prefix), grid);
+  });
+
+  return h('div', { class: 'faceplate' },
+    h('div', { class: 'fhead' }, h('span', {}, S.sw.name), h('span', {}, `${S.sw.id} · ${S.sw.host}`)),
+    ...groupEls,
+    h('div', { class: 'legend' },
+      h('span', {}, h('i', { class: 'dot ok' }), 'Connecté'),
+      h('span', {}, h('i', { class: 'dot idle' }), 'Libre'),
+      h('span', {}, h('i', { class: 'dot off' }), 'Désactivé'),
+      h('span', {}, h('i', { class: 'dot bad' }), 'Erreur'),
+      h('span', { class: 'tip' }, 'Ctrl + clic : plusieurs ports · Maj + clic : une plage · F1 : aide')),
+  );
+}
+
+function onPortClick(e, name) {
+  if (e.ctrlKey || e.metaKey) {
+    S.selected = S.selected.includes(name) ? S.selected.filter((x) => x !== name) : [...S.selected, name];
+    S.anchor = name;
+  } else if (e.shiftKey && S.anchor && S.order.includes(S.anchor)) {
+    const a = S.order.indexOf(S.anchor);
+    const b = S.order.indexOf(name);
+    S.selected = S.order.slice(Math.min(a, b), Math.max(a, b) + 1);
+  } else {
+    S.selected = [name];
+    S.anchor = name;
+  }
+  refreshSelection();
+}
+
+function refreshSelection() {
+  for (const [name, btn] of S.btns) btn.classList.toggle('sel', S.selected.includes(name));
+  renderPanel();
+}
 
 function overviewTab(o) {
   const count = (fn) => o.ports.filter(fn).length;
@@ -246,19 +387,216 @@ function overviewTab(o) {
     ['En erreur', count((p) => p.status === 'err-disabled')],
     ['VLAN', o.vlans.length],
   ];
-  return h('div', {},
+  const face = faceplate(o);
+  S.panel = h('section', { class: 'card panel' });
+  const wrap = h('div', {},
+    face,
+    S.panel,
     h('div', { class: 'tiles' }, ...tiles.map(([label, n]) => h('div', { class: 'tile' }, h('b', {}, String(n)), label))),
-    h('h3', {}, 'Ports'),
-    h('div', { class: 'pgrid' },
-      ...o.ports.map((p) => h('button', {
-        class: `pt ${statusClass(p.status)}`,
-        title: `${p.port} · ${p.status} · VLAN ${p.vlan}${p.name ? ` · ${p.name}` : ''}`,
-        onclick: () => portDialog(p.port),
-      }, p.port.replace(/^[A-Za-z]+/, '')))),
+  );
+  S.selected = S.selected.filter((p) => S.btns.has(p));
+  refreshSelection();
+  return wrap;
+}
+
+/* ---------- Panneau « Interface » ---------- */
+
+async function renderPanel() {
+  const panel = S.panel;
+  if (!panel) return;
+  const ports = [...S.selected].sort((a, b) => S.order.indexOf(a) - S.order.indexOf(b));
+  const token = ++S.panelToken;
+
+  if (!ports.length) {
+    panel.replaceChildren(
+      h('h2', {}, 'Interface'),
+      h('p', { class: 'muted' }, 'Cliquez sur un port du switch pour afficher ses réglages. Ctrl + clic pour en sélectionner plusieurs, Maj + clic pour une plage. F1 ouvre l’aide.'));
+    return;
+  }
+
+  if (ports.length > 1) {
+    panel.replaceChildren(portForm(ports, null));
+    return;
+  }
+
+  panel.replaceChildren(h('h2', {}, `Interface ${ports[0]}`), h('p', { class: 'muted' }, 'Chargement…'));
+  let d;
+  try {
+    d = (await api(`${base()}/port?port=${enc(ports[0])}`)).data;
+  } catch (e) {
+    if (token === S.panelToken) panel.replaceChildren(h('h2', {}, `Interface ${ports[0]}`), h('p', { class: 'err' }, e.message));
+    return;
+  }
+  if (token !== S.panelToken) return;
+  panel.replaceChildren(portForm(ports, d));
+}
+
+function portForm(ports, d) {
+  const multi = !d;
+  const s = d?.settings;
+  const ps0 = {
+    enabled: Boolean(s?.portSecurity?.enabled),
+    maximum: s?.portSecurity?.maximum ?? 1,
+    violation: s?.portSecurity?.violation ?? 'shutdown',
+    sticky: Boolean(s?.portSecurity?.sticky),
+  };
+  const vlans = S.overview.vlans.filter((v) => v.id < 1002 || v.id > 1005);
+  const on = (cond) => !multi && cond;
+  const yn = (name, cur) => sel(name, [opt('', 'Inchangé', multi), opt('on', 'Activé', on(cur)), opt('off', 'Désactivé', on(!cur))]);
+
+  const I = {
+    description: h('input', { name: 'description', maxlength: 80, value: multi ? null : s.description, placeholder: multi ? 'Inchangé' : null }),
+    mode: sel('mode', [
+      opt('', multi ? 'Inchangé' : 'Dynamique (inchangé)', multi || s.mode === 'dynamic'),
+      opt('access', 'Access', on(s?.mode === 'access')),
+      opt('trunk', 'Trunk', on(s?.mode === 'trunk')),
+    ]),
+    accessVlan: sel('accessVlan', [opt('', 'Inchangé', multi),
+      ...vlans.map((v) => opt(v.id, `${v.id} — ${v.name}`, on(v.id === s?.accessVlan)))]),
+    trunkNative: h('input', { name: 'trunkNative', type: 'number', min: 1, max: 4094, value: multi ? null : s.trunkNative, placeholder: multi ? 'Inchangé' : null }),
+    trunkAllowed: h('input', { name: 'trunkAllowed', value: multi ? null : s.trunkAllowed, placeholder: multi ? 'Inchangé (ex. 10,20,30-40)' : 'all ou 10,20,30-40' }),
+    speed: sel('speed', [opt('', 'Inchangé', multi), ...['auto', '10', '100', '1000'].map((v) => opt(v, v, on(v === s?.speed)))]),
+    duplex: sel('duplex', [opt('', 'Inchangé', multi), ...['auto', 'half', 'full'].map((v) => opt(v, v, on(v === s?.duplex)))]),
+    poe: sel('poe', [opt('', 'Inchangé', multi || !s.poe), opt('auto', 'auto', on(s?.poe === 'auto')), opt('never', 'never', on(s?.poe === 'never'))]),
+    portfast: yn('portfast', s?.portfast),
+    bpduguard: yn('bpduguard', s?.bpduguard),
+    psState: sel('psState', [opt('', 'Inchangé', multi), opt('on', 'Activée', on(ps0.enabled)), opt('off', 'Désactivée', on(!ps0.enabled))]),
+    psMax: h('input', { name: 'psMax', type: 'number', min: 1, max: 128, value: multi ? null : ps0.maximum, placeholder: multi ? '1' : null }),
+    psViolation: sel('psViolation', [opt('', 'Inchangé', multi),
+      ...['shutdown', 'restrict', 'protect'].map((v) => opt(v, v, on(v === ps0.violation)))]),
+    psSticky: sel('psSticky', [opt('', 'Inchangé', multi), opt('on', 'Oui', on(ps0.sticky)), opt('off', 'Non', on(!ps0.sticky))]),
+  };
+
+  const targets = ports.filter((p) => !isMgmt(p));
+  const blocked = ports.filter(isMgmt);
+
+  function collect() {
+    const v = (k) => I[k].value;
+    const want = {
+      description: v('description').trim(),
+      mode: v('mode') || undefined,
+      accessVlan: v('accessVlan') ? Number(v('accessVlan')) : undefined,
+      trunkNative: v('trunkNative') !== '' ? Number(v('trunkNative')) : undefined,
+      trunkAllowed: v('trunkAllowed').trim().toLowerCase() || undefined,
+      speed: v('speed') || undefined,
+      duplex: v('duplex') || undefined,
+      poe: v('poe') || undefined,
+      portfast: v('portfast') ? v('portfast') === 'on' : undefined,
+      bpduguard: v('bpduguard') ? v('bpduguard') === 'on' : undefined,
+    };
+    const ch = {};
+
+    if (multi) {
+      if (want.description) ch.description = want.description;
+      for (const k of ['mode', 'accessVlan', 'trunkNative', 'trunkAllowed', 'speed', 'duplex', 'poe', 'portfast', 'bpduguard']) {
+        if (want[k] !== undefined) ch[k] = want[k];
+      }
+      if (v('psState') === 'on') {
+        ch.portSecurity = {
+          enabled: true,
+          maximum: Number(v('psMax') || 1),
+          violation: v('psViolation') || 'shutdown',
+          sticky: v('psSticky') === 'on',
+        };
+      } else if (v('psState') === 'off') {
+        ch.portSecurity = { enabled: false };
+      }
+      return ch;
+    }
+
+    if (want.description !== s.description) ch.description = want.description;
+    if (want.mode && want.mode !== s.mode) ch.mode = want.mode;
+    for (const k of ['accessVlan', 'trunkNative', 'trunkAllowed', 'speed', 'duplex', 'portfast', 'bpduguard']) {
+      if (want[k] !== undefined && want[k] !== s[k]) ch[k] = want[k];
+    }
+    if (want.poe && want.poe !== s.poe) ch.poe = want.poe;
+    const cur = {
+      enabled: v('psState') === 'on',
+      maximum: Number(v('psMax') || 1),
+      violation: v('psViolation') || ps0.violation,
+      sticky: v('psSticky') === 'on',
+    };
+    if ((cur.enabled || ps0.enabled) && JSON.stringify(cur) !== JSON.stringify(ps0)) {
+      ch.portSecurity = cur.enabled ? cur : { enabled: false };
+    }
+    return ch;
+  }
+
+  async function submit(e) {
+    e.preventDefault();
+    if (!targets.length) {
+      toast('Ces ports sont réservés à la gestion et ne sont pas modifiables', 'err');
+      return;
+    }
+    const ch = collect();
+    if (!Object.keys(ch).length) {
+      toast('Aucun changement', 'err');
+      return;
+    }
+    if (targets.length > 1 && !confirm(`Appliquer ces réglages à ${targets.length} ports ?\n${targets.join(', ')}`)) return;
+
+    const done = [];
+    const failed = [];
+    for (const port of targets) {
+      toast(`Configuration de ${port}… (${done.length + failed.length + 1}/${targets.length})`);
+      try {
+        await api(`${base()}/port`, { method: 'PUT', body: { port, settings: ch } });
+        done.push(port);
+      } catch (err) {
+        failed.push(`${port} (${err.message})`);
+      }
+    }
+    if (failed.length) toast(`${done.length}/${targets.length} port(s) configuré(s). Échec : ${failed.join(' ; ')}`, 'err');
+    else toast(targets.length === 1 ? `${targets[0]} configuré et vérifié` : `${done.length} ports configurés et vérifiés`);
+    afterWrite();
+  }
+
+  const title = multi ? `Interfaces : ${ports.length} ports sélectionnés` : `Interface ${ports[0]}`;
+  const info = multi
+    ? h('p', { class: 'muted' }, `${ports.join(', ')}. Seuls les champs que vous modifiez seront appliqués à chaque port.`)
+    : h('dl', { class: 'kv' },
+      h('dt', {}, 'État'), h('dd', {}, `${d.adminStatus ?? '—'} / ${d.protocol ?? '—'}`),
+      h('dt', {}, 'Vitesse / duplex'), h('dd', {}, `${d.speed ?? '—'} / ${d.duplex ?? '—'}`),
+      h('dt', {}, 'MAC · MTU'), h('dd', {}, `${d.mac ?? '—'} · ${d.mtu ?? '—'}`),
+      h('dt', {}, 'Mode switchport'), h('dd', {}, `${d.switchport?.administrativeMode ?? '—'} → ${d.switchport?.operationalMode ?? '—'}`),
+      h('dt', {}, 'Paquets in / out'), h('dd', {}, `${d.counters?.inPackets ?? '—'} / ${d.counters?.outPackets ?? '—'}`),
+      h('dt', {}, 'Erreurs in · CRC · out'), h('dd', {}, `${d.counters?.inErrors ?? '—'} · ${d.counters?.crc ?? '—'} · ${d.counters?.outErrors ?? '—'}`));
+
+  const fields = [
+    field('Description', I.description),
+    h('div', { class: 'cols' }, field('Mode', I.mode), field('VLAN d’accès', I.accessVlan)),
+    h('div', { class: 'cols' }, field('VLAN natif (trunk)', I.trunkNative), field('VLAN autorisés (trunk)', I.trunkAllowed)),
+    h('div', { class: 'cols' }, field('Vitesse', I.speed), field('Duplex', I.duplex), field('PoE', I.poe)),
+    h('div', { class: 'cols' }, field('PortFast', I.portfast), field('BPDU guard', I.bpduguard)),
+    h('fieldset', { class: 'sub' },
+      h('legend', {}, 'Port-security'),
+      h('div', { class: 'cols' }, field('État', I.psState), field('Adresses MAC max', I.psMax)),
+      h('div', { class: 'cols' }, field('Violation', I.psViolation), field('MAC sticky', I.psSticky))),
+  ];
+
+  const canEdit = isAdmin && targets.length > 0;
+  const notes = [
+    blocked.length ? h('p', { class: 'warn-note' }, `Port(s) de gestion non modifiable(s) : ${blocked.join(', ')}${targets.length ? ' (ignorés)' : ''}.`) : null,
+    !isAdmin ? h('p', { class: 'muted' }, 'Lecture seule : seul un administrateur peut modifier les ports.') : null,
+  ];
+
+  const form = h('form', { class: 'pform', onsubmit: submit },
+    h('fieldset', { disabled: !canEdit }, ...fields),
+    h('div', { class: 'row end' },
+      h('button', { type: 'button', onclick: () => { S.selected = []; S.anchor = null; refreshSelection(); } }, 'Désélectionner'),
+      canEdit ? h('button', { class: 'primary' }, multi ? `Appliquer à ${targets.length} ports` : 'Appliquer') : null),
+  );
+
+  return h('div', {},
+    h('h2', {}, title),
+    info,
+    ...notes,
+    form,
+    multi ? null : h('details', {}, h('summary', {}, 'Configuration du port'), h('pre', { class: 'cfg' }, (d.config ?? []).join('\n'))),
   );
 }
 
-/* ---------- Onglet : ports ---------- */
+/* ---------- Onglet : ports (liste) ---------- */
 
 function portsTab(o) {
   const q = h('input', { type: 'search', placeholder: 'Filtrer (port, nom, VLAN)…' });
@@ -266,6 +604,12 @@ function portsTab(o) {
     ...['connected', 'notconnect', 'disabled', 'err-disabled'].map((s) => opt(s, s)));
   const tbody = h('tbody');
   const userVlans = o.vlans.filter((v) => v.id < 1002 || v.id > 1005);
+
+  const openPort = (port) => {
+    S.selected = [port];
+    S.anchor = port;
+    location.hash = `#/s/${enc(S.id)}/overview`;
+  };
 
   const row = (p) => {
     const isNumeric = /^\d+$/.test(p.vlan);
@@ -298,7 +642,7 @@ function portsTab(o) {
             afterWrite();
           },
         }, p.status === 'disabled' ? 'Activer' : 'Désactiver') : null,
-        h('button', { onclick: () => portDialog(p.port) }, isAdmin ? 'Configurer' : 'Détails'),
+        h('button', { onclick: () => openPort(p.port) }, isAdmin ? 'Configurer' : 'Détails'),
       ),
     );
   };
@@ -319,139 +663,6 @@ function portsTab(o) {
     h('table', {},
       h('thead', {}, h('tr', {}, ...['Port', 'Description', 'État', 'VLAN', 'Vitesse / duplex', 'Actions'].map((t) => h('th', {}, t)))),
       tbody),
-  );
-}
-
-/* ---------- Fenêtre de configuration d'un port ---------- */
-
-async function portDialog(name) {
-  const dlg = $('dlg');
-  dlg.replaceChildren(h('p', {}, 'Chargement…'));
-  dlg.showModal();
-
-  let d;
-  try {
-    d = (await api(`${base()}/port?port=${enc(name)}`)).data;
-  } catch (e) {
-    dlg.close();
-    toast(e.message, 'err');
-    return;
-  }
-
-  const s = d.settings;
-  const p = s.portSecurity ?? {};
-  const ps = {
-    enabled: Boolean(p.enabled),
-    maximum: p.maximum ?? 1,
-    violation: p.violation ?? 'shutdown',
-    sticky: Boolean(p.sticky),
-  };
-  const vlans = S.overview.vlans.filter((v) => v.id < 1002 || v.id > 1005);
-  const n = (v) => v ?? '—';
-  const c = d.counters ?? {};
-  const sw = d.switchport ?? {};
-
-  const info = h('dl', { class: 'kv' },
-    h('dt', {}, 'État'), h('dd', {}, `${n(d.adminStatus)} / ${n(d.protocol)}`),
-    h('dt', {}, 'Vitesse / duplex'), h('dd', {}, `${n(d.speed)} / ${n(d.duplex)}`),
-    h('dt', {}, 'MAC · MTU'), h('dd', {}, `${n(d.mac)} · ${n(d.mtu)}`),
-    h('dt', {}, 'Mode switchport'), h('dd', {}, `${n(sw.administrativeMode)} → ${n(sw.operationalMode)}`),
-    h('dt', {}, 'Paquets in / out'), h('dd', {}, `${n(c.inPackets)} / ${n(c.outPackets)}`),
-    h('dt', {}, 'Erreurs in · CRC · out'), h('dd', {}, `${n(c.inErrors)} · ${n(c.crc)} · ${n(c.outErrors)}`),
-  );
-
-  const fields = [
-    field('Description', h('input', { name: 'description', value: s.description, maxlength: 80 })),
-    h('div', { class: 'cols' },
-      field('Mode', sel('mode', [
-        opt('', 'Dynamique (inchangé)', s.mode === 'dynamic'),
-        opt('access', 'Access', s.mode === 'access'),
-        opt('trunk', 'Trunk', s.mode === 'trunk'),
-      ])),
-      field('VLAN d’accès', sel('accessVlan', vlans.map((v) => opt(v.id, `${v.id} — ${v.name}`, v.id === s.accessVlan)))),
-    ),
-    h('div', { class: 'cols' },
-      field('VLAN natif (trunk)', h('input', { name: 'trunkNative', type: 'number', min: 1, max: 4094, value: s.trunkNative })),
-      field('VLAN autorisés (trunk)', h('input', { name: 'trunkAllowed', value: s.trunkAllowed, placeholder: 'all ou 10,20,30-40' })),
-    ),
-    h('div', { class: 'cols' },
-      field('Vitesse', sel('speed', ['auto', '10', '100', '1000'].map((v) => opt(v, v, v === s.speed)))),
-      field('Duplex', sel('duplex', ['auto', 'half', 'full'].map((v) => opt(v, v, v === s.duplex)))),
-      field('PoE', sel('poe', [opt('', 'Inchangé', !s.poe), opt('auto', 'auto', s.poe === 'auto'), opt('never', 'never', s.poe === 'never')])),
-    ),
-    h('div', { class: 'cols' }, check('portfast', 'PortFast', s.portfast), check('bpduguard', 'BPDU guard', s.bpduguard)),
-    h('fieldset', { class: 'sub' },
-      h('legend', {}, 'Port-security'),
-      check('psEnabled', 'Activer', ps.enabled),
-      h('div', { class: 'cols' },
-        field('Adresses MAC max', h('input', { name: 'psMax', type: 'number', min: 1, max: 128, value: ps.maximum })),
-        field('Violation', sel('psViolation', ['shutdown', 'restrict', 'protect'].map((v) => opt(v, v, v === ps.violation)))),
-      ),
-      check('psSticky', 'MAC sticky', ps.sticky),
-    ),
-  ];
-
-  const form = h('form', { class: 'pform' },
-    h('fieldset', { disabled: !isAdmin }, ...fields),
-    h('div', { class: 'row end' },
-      h('button', { type: 'button', onclick: () => dlg.close() }, 'Fermer'),
-      isAdmin ? h('button', { class: 'primary' }, 'Appliquer') : null,
-    ),
-  );
-
-  const read = () => {
-    const el = form.elements;
-    return {
-      description: el.description.value.trim(),
-      mode: el.mode.value,
-      accessVlan: Number(el.accessVlan.value),
-      trunkNative: Number(el.trunkNative.value || 1),
-      trunkAllowed: el.trunkAllowed.value.trim().toLowerCase() || 'all',
-      speed: el.speed.value,
-      duplex: el.duplex.value,
-      poe: el.poe.value,
-      portfast: el.portfast.checked,
-      bpduguard: el.bpduguard.checked,
-      portSecurity: {
-        enabled: el.psEnabled.checked,
-        maximum: Number(el.psMax.value || 1),
-        violation: el.psViolation.value,
-        sticky: el.psSticky.checked,
-      },
-    };
-  };
-
-  form.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const cur = read();
-    const ch = {};
-    for (const k of ['description', 'accessVlan', 'trunkNative', 'trunkAllowed', 'speed', 'duplex', 'portfast', 'bpduguard']) {
-      if (cur[k] !== s[k]) ch[k] = cur[k];
-    }
-    if (cur.mode && cur.mode !== s.mode) ch.mode = cur.mode;
-    if (cur.poe && cur.poe !== s.poe) ch.poe = cur.poe;
-    if ((cur.portSecurity.enabled || ps.enabled) && JSON.stringify(cur.portSecurity) !== JSON.stringify(ps)) {
-      ch.portSecurity = cur.portSecurity.enabled ? cur.portSecurity : { enabled: false };
-    }
-    if (!Object.keys(ch).length) {
-      toast('Aucun changement', 'err');
-      return;
-    }
-    const ok = await run(
-      () => api(`${base()}/port`, { method: 'PUT', body: { port: d.port, settings: ch } }),
-      `${d.port} configuré et vérifié`,
-    );
-    if (ok) {
-      dlg.close();
-      afterWrite();
-    }
-  });
-
-  dlg.replaceChildren(
-    h('h2', {}, `Port ${d.port}`),
-    info,
-    form,
-    h('details', {}, h('summary', {}, 'Configuration du port'), h('pre', { class: 'cfg' }, (d.config ?? []).join('\n'))),
   );
 }
 
@@ -558,6 +769,7 @@ async function route() {
   const ok = await run(() => {
     if (kind === 's' && id) return switchView(decodeURIComponent(id), tab || 'overview');
     S.id = null;
+    S.panel = null;
     return homeView();
   });
   if (!ok) {
@@ -593,6 +805,7 @@ if (!me) {
   const user = await initPage();
   isAdmin = user.role === 'admin';
   $('app').classList.remove('hidden');
+  setupKeys();
   window.addEventListener('hashchange', route);
   route();
 }

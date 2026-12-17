@@ -1,0 +1,29 @@
+
+/* ---------- Face avant du switch ---------- */
+.spacer { flex: 1; }
+.faceplate { display: flex; flex-wrap: wrap; gap: 1rem 1.5rem; align-items: flex-end; background: #2a3140; border: 3px solid #111722; border-radius: 12px; padding: 1rem 1.25rem; margin: 1rem 0; }
+.fhead { width: 100%; display: flex; justify-content: space-between; color: #cfd6e2; font-weight: 600; letter-spacing: .04em; }
+.fgroup { background: #1b212b; border-radius: 8px; padding: .5rem .7rem .7rem; }
+.fgroup small { display: block; color: #93a0b2; font-size: .7rem; margin-bottom: .35rem; }
+.fgrid { display: grid; grid-auto-flow: column; gap: 6px; }
+.fgrid.r2 { grid-template-rows: repeat(2, 44px); }
+.fgrid.r1 { grid-template-rows: 44px; }
+.fgrid .pt { width: 44px; height: 44px; padding: 0; font-weight: 600; transition: transform .08s; }
+.fgrid .pt:hover { transform: translateY(-2px); }
+.pt.sel { outline: 3px solid #ffd54a; outline-offset: 2px; transform: translateY(-3px); }
+.pt.lock { background-image: repeating-linear-gradient(45deg, rgba(0, 0, 0, .3) 0 4px, transparent 4px 8px); }
+.legend { width: 100%; display: flex; flex-wrap: wrap; gap: .4rem 1.1rem; align-items: center; color: #cfd6e2; font-size: .8rem; }
+.legend .tip { margin-left: auto; color: #93a0b2; }
+.dot { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: .35rem; }
+.dot.ok { background: var(--ok); } .dot.idle { background: var(--idle); } .dot.off { background: var(--off); } .dot.bad { background: var(--bad); }
+
+/* ---------- Panneau Interface ---------- */
+.panel { margin-top: 1rem; }
+.panel h2 { margin-top: 0; }
+.warn-note { color: var(--warn); }
+
+/* ---------- Aide (F1) ---------- */
+.help { max-height: 65vh; overflow: auto; padding-right: .5rem; }
+.help-sec h3 { margin: .9rem 0 .3rem; }
+.help-sec p { margin: .25rem 0; }
+kbd { background: var(--bg); border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: .05rem .4rem; font-size: .85em; font-family: inherit; }
