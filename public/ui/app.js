@@ -1,4 +1,5 @@
 import { api, getUser, setCsrf, initPage } from '/common.js';
+import { createLists } from './lists.js';
 
 const $ = (id) => document.getElementById(id);
 const enc = encodeURIComponent;
@@ -57,6 +58,10 @@ function afterWrite() {
   S.config = null;
   route();
 }
+
+const { portsTab, vlansTab } = createLists({
+  S, h, opt, api, base, enc, run, toast, afterWrite, isAdmin: () => isAdmin,
+});
 
 /* ---------- Aide (F1) ---------- */
 
@@ -593,132 +598,6 @@ function portForm(ports, d) {
     ...notes,
     form,
     multi ? null : h('details', {}, h('summary', {}, 'Configuration du port'), h('pre', { class: 'cfg' }, (d.config ?? []).join('\n'))),
-  );
-}
-
-/* ---------- Onglet : ports (liste) ---------- */
-
-function portsTab(o) {
-  const q = h('input', { type: 'search', placeholder: 'Filtrer (port, nom, VLAN)…' });
-  const st = h('select', {}, opt('', 'Tous les états'),
-    ...['connected', 'notconnect', 'disabled', 'err-disabled'].map((s) => opt(s, s)));
-  const tbody = h('tbody');
-  const userVlans = o.vlans.filter((v) => v.id < 1002 || v.id > 1005);
-
-  const openPort = (port) => {
-    S.selected = [port];
-    S.anchor = port;
-    location.hash = `#/s/${enc(S.id)}/overview`;
-  };
-
-  const row = (p) => {
-    const isNumeric = /^\d+$/.test(p.vlan);
-    const vlanCell = isAdmin && isNumeric
-      ? h('select', {
-          onchange: async (e) => {
-            await run(
-              () => api(`${base()}/port`, { method: 'PATCH', body: { port: p.port, vlan: Number(e.target.value) } }),
-              `${p.port} → VLAN ${e.target.value}`,
-            );
-            afterWrite();
-          },
-        }, ...userVlans.map((v) => opt(v.id, String(v.id), String(v.id) === p.vlan)))
-      : p.vlan;
-
-    return h('tr', {},
-      h('td', {}, p.port),
-      h('td', {}, p.name),
-      h('td', {}, h('span', { class: `st ${statusClass(p.status)}` }, p.status)),
-      h('td', {}, vlanCell),
-      h('td', {}, `${p.speed} / ${p.duplex}`),
-      h('td', { class: 'row' },
-        isAdmin ? h('button', {
-          onclick: async () => {
-            const enable = p.status === 'disabled';
-            await run(
-              () => api(`${base()}/port`, { method: 'PATCH', body: { port: p.port, enabled: enable } }),
-              `${p.port} ${enable ? 'activé' : 'désactivé'}`,
-            );
-            afterWrite();
-          },
-        }, p.status === 'disabled' ? 'Activer' : 'Désactiver') : null,
-        h('button', { onclick: () => openPort(p.port) }, isAdmin ? 'Configurer' : 'Détails'),
-      ),
-    );
-  };
-
-  const render = () => {
-    const term = q.value.trim().toLowerCase();
-    tbody.replaceChildren(...o.ports
-      .filter((p) => (!st.value || p.status === st.value)
-        && (!term || `${p.port} ${p.name} ${p.vlan}`.toLowerCase().includes(term)))
-      .map(row));
-  };
-  q.addEventListener('input', render);
-  st.addEventListener('change', render);
-  render();
-
-  return h('div', {},
-    h('div', { class: 'row' }, q, st),
-    h('table', {},
-      h('thead', {}, h('tr', {}, ...['Port', 'Description', 'État', 'VLAN', 'Vitesse / duplex', 'Actions'].map((t) => h('th', {}, t)))),
-      tbody),
-  );
-}
-
-/* ---------- Onglet : VLAN ---------- */
-
-function vlansTab(o) {
-  const create = isAdmin
-    ? h('form', {
-        class: 'row',
-        onsubmit: async (e) => {
-          e.preventDefault();
-          const f = e.target.elements;
-          const ok = await run(
-            () => api(`${base()}/vlans`, { method: 'POST', body: { id: Number(f.id.value), name: f.name.value.trim() } }),
-            `VLAN ${f.id.value} créé`,
-          );
-          if (ok) afterWrite();
-        },
-      },
-      h('input', { name: 'id', type: 'number', min: 2, max: 4094, placeholder: 'ID', required: true }),
-      h('input', { name: 'name', placeholder: 'Nom', maxlength: 32, required: true }),
-      h('button', { class: 'primary' }, 'Créer'))
-    : null;
-
-  const row = (v) => {
-    const builtin = v.id === 1 || (v.id >= 1002 && v.id <= 1005);
-    const ports = v.ports.length > 6 ? `${v.ports.slice(0, 6).join(', ')}… (+${v.ports.length - 6})` : v.ports.join(', ');
-    return h('tr', {},
-      h('td', {}, String(v.id)),
-      h('td', {}, v.name),
-      h('td', {}, v.status),
-      h('td', {}, ports || '—'),
-      h('td', { class: 'row' },
-        isAdmin && !builtin ? h('button', {
-          onclick: async () => {
-            const name = prompt(`Nouveau nom pour le VLAN ${v.id}`, v.name);
-            if (!name || name === v.name) return;
-            if (await run(() => api(`${base()}/vlans/${v.id}`, { method: 'PATCH', body: { name: name.trim() } }), `VLAN ${v.id} renommé`)) afterWrite();
-          },
-        }, 'Renommer') : null,
-        isAdmin && !builtin ? h('button', {
-          class: 'danger',
-          onclick: async () => {
-            if (!confirm(`Supprimer le VLAN ${v.id} (${v.name}) ?`)) return;
-            if (await run(() => api(`${base()}/vlans/${v.id}`, { method: 'DELETE' }), `VLAN ${v.id} supprimé`)) afterWrite();
-          },
-        }, 'Supprimer') : null,
-      ),
-    );
-  };
-
-  return h('div', {},
-    create,
-    h('table', {},
-      h('thead', {}, h('tr', {}, ...['ID', 'Nom', 'État', 'Ports', 'Actions'].map((t) => h('th', {}, t)))),
-      h('tbody', {}, ...o.vlans.map(row))),
   );
 }
 
