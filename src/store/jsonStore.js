@@ -11,7 +11,10 @@ export default class JsonStore {
 
   async #read() {
     try {
-      return JSON.parse(await fs.readFile(this.file, 'utf8'));
+      const raw = await fs.readFile(this.file, 'utf8');
+      // Un fichier vide est traité comme un fichier absent.
+      if (!raw.trim()) return structuredClone(this.defaultValue);
+      return JSON.parse(raw);
     } catch (e) {
       if (e.code === 'ENOENT') return structuredClone(this.defaultValue);
       throw e;
@@ -41,7 +44,7 @@ export default class JsonStore {
     return this.#enqueue(() => this.#read());
   }
 
-  // fn(data) renvoie { data, result }. Si data est undefined, rien n'est écrit.
+  // fn(data) renvoie { data, result }. Si data est undefined, rien n’est écrit.
   update(fn) {
     return this.#enqueue(async () => {
       const current = await this.#read();
