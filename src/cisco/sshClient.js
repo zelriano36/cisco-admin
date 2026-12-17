@@ -18,6 +18,7 @@ const IOS_ERROR_RE = /^% .+/m;
 // Algorithmes historiques nécessaires à certains équipements Cisco.
 const legacyAlgorithms = {
   kex: { append: ['diffie-hellman-group14-sha1'] },
+  cipher: { append: ['aes128-cbc', 'aes192-cbc', 'aes256-cbc', '3des-cbc'] },
   serverHostKey: { append: ['ssh-rsa'] },
   hmac: { append: ['hmac-sha1'] },
 };
