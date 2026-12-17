@@ -11,7 +11,6 @@ dotenv.config({ path: path.resolve(__dirname, '../.env') });
 
 const required = [
   'SW1_HOST',
-  'SW1_FINGERPRINT',
   'SSH_USER',
   'SSH_PASSWORD',
   'SESSION_SECRET',
@@ -36,10 +35,11 @@ const posInt = (name, def) => {
 };
 
 // SW1 du .env : repli quand aucun switch n’est ciblé par la requête.
+// L'empreinte est facultative : sans elle, la clé hôte n'est pas vérifiée.
 const sw1Env = {
   host: process.env.SW1_HOST,
   port: Number(process.env.SW1_PORT ?? 22),
-  fingerprint: process.env.SW1_FINGERPRINT,
+  fingerprint: process.env.SW1_FINGERPRINT?.trim() || undefined,
 };
 
 const config = {

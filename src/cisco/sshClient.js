@@ -90,7 +90,7 @@ function validateCommands(commands) {
 /**
  * Exécute plusieurs commandes IOS dans une seule session SSH.
  *
- * @param {object} target  { host, port, fingerprint, username?, password? }
+ * @param {object} target  { host, port, fingerprint?, username?, password? }
  * @param {string[]} commands
  * @param {object} options
  * @returns {Promise<Array<{command: string, output: string}>>}
@@ -102,10 +102,11 @@ export function runCommands(
 ) {
   validateCommands(commands);
 
+  // L'empreinte est facultative ; si elle est fournie, elle doit être valide.
   if (
     !target?.host ||
-    !target?.fingerprint ||
-    !/^SHA256:[A-Za-z0-9+/]+$/.test(target.fingerprint)
+    (target.fingerprint &&
+      !/^SHA256:[A-Za-z0-9+/]+$/.test(target.fingerprint))
   ) {
     return Promise.reject(
       new SshError('Configuration SSH ou empreinte invalide'),
@@ -257,7 +258,7 @@ export function runCommands(
       );
     });
 
-    conn.connect({
+    const connectOptions = {
       host: target.host,
       port: target.port ?? 22,
 
@@ -266,12 +267,14 @@ export function runCommands(
       password: target.password ?? config.ssh.password,
 
       readyTimeout: timeoutMs,
-      hostHash: 'sha256',
 
       algorithms: config.ssh.legacyAlgorithms ? legacyAlgorithms : undefined,
+    };
 
-      // Vérification stricte de l'identité du switch.
-      hostVerifier: (hash) => {
+    // Vérification de la clé hôte uniquement si une empreinte est renseignée.
+    if (target.fingerprint) {
+      connectOptions.hostHash = 'sha256';
+      connectOptions.hostVerifier = (hash) => {
         const valid = toFingerprint(hash) === target.fingerprint;
 
         if (!valid) {
@@ -279,7 +282,9 @@ export function runCommands(
         }
 
         return valid;
-      },
-    });
+      };
+    }
+
+    conn.connect(connectOptions);
   });
 }

@@ -33,9 +33,11 @@ const vPort = (v) => {
   if (!Number.isInteger(n) || n < 1 || n > 65535) throw new ValidationError('Port SSH invalide');
   return n;
 };
+// Facultative : vide = aucune vérification de la clé hôte.
 const vFingerprint = (v) => {
+  if (v === undefined || v === null || (typeof v === 'string' && v.trim() === '')) return null;
   if (typeof v !== 'string' || !FINGERPRINT_RE.test(v.trim())) {
-    throw new ValidationError('Empreinte invalide (format SHA256:xxxxxxxx…, 43 caractères)');
+    throw new ValidationError('Empreinte invalide (format SHA256:xxxxxxxx…, 43 caractères) ou laisser vide');
   }
   return v.trim();
 };
@@ -61,7 +63,7 @@ export function toTarget(rec) {
     name: rec.name,
     host: rec.host,
     port: rec.port,
-    fingerprint: rec.fingerprint,
+    fingerprint: rec.fingerprint || undefined,
   };
   if (rec.username) target.username = rec.username;
   if (rec.passwordEnc) {
