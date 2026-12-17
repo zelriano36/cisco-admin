@@ -67,7 +67,7 @@ async function homeView() {
     input('port', 'Port', { type: 'number', value: 22, min: 1, max: 65535 }),
     input('username', 'Utilisateur SSH', { autocomplete: 'off', required: true }),
     input('password', 'Mot de passe SSH', { type: 'password', autocomplete: 'new-password', required: true }),
-    input('fingerprint', 'SHA256:…', { size: 48, required: true }),
+    input('fingerprint', 'SHA256:… (facultatif)', { size: 48 }),
     h('button', { class: 'primary', id: 'swSubmit' }, 'Ajouter'),
     h('button', { type: 'button', class: 'hidden', id: 'swCancel' }, 'Annuler'),
   );
@@ -94,7 +94,7 @@ async function homeView() {
     f.password.value = '';
     f.password.required = false;
     f.password.placeholder = 'Vide = conserver l’actuel';
-    f.fingerprint.value = sw.fingerprint;
+    f.fingerprint.value = sw.fingerprint ?? '';
     $('swSubmit').textContent = 'Enregistrer';
     $('swCancel').classList.remove('hidden');
     form.scrollIntoView({ behavior: 'smooth' });
@@ -156,7 +156,7 @@ async function homeView() {
     grid,
     isAdmin ? h('h2', {}, 'Ajouter ou modifier un switch') : null,
     isAdmin ? form : null,
-    isAdmin ? h('p', { class: 'muted' }, 'Empreinte : ssh-keyscan -t rsa ADRESSE | ssh-keygen -lf -') : null,
+    isAdmin ? h('p', { class: 'muted' }, 'Empreinte facultative (vide = clé du switch non vérifiée). Pour l’obtenir : ssh-keyscan -t rsa ADRESSE | ssh-keygen -lf -') : null,
   );
   $('swCancel')?.addEventListener('click', reset);
   await reload();
