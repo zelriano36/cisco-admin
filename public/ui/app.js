@@ -1,5 +1,7 @@
 import { api, getUser, setCsrf, initPage } from '/common.js';
 import { createLists } from './lists.js';
+import { createConsoleUi } from './console.js';
+import { rackHome, consoleScene, cableColor } from './rack.js';
 
 const $ = (id) => document.getElementById(id);
 const enc = encodeURIComponent;
@@ -62,11 +64,38 @@ function afterWrite() {
 const { portsTab, vlansTab } = createLists({
   S, h, opt, api, base, enc, run, toast, afterWrite, isAdmin: () => isAdmin,
 });
+const { consoleTab, ioslogTab } = createConsoleUi({ S, h, api });
+
+/* ---------- Console : fenêtre du port console ---------- */
+
+function openConsole() {
+  const dlg = $('dlg');
+  if (dlg.open) return;
+
+  const scene = consoleScene(S.overview?.ports ?? [], S.sw);
+  const term = consoleTab({ onState: (open) => scene.setOpen(open), autoOpen: true });
+
+  dlg.className = 'wide';
+  dlg.replaceChildren(
+    h('div', { class: 'dlg-head' },
+      h('h2', {}, `Console SSH · ${S.sw.name}`),
+      h('button', { type: 'button', onclick: () => dlg.close() }, 'Fermer')),
+    scene.el,
+    term.el,
+  );
+  dlg.addEventListener('close', () => {
+    term.dispose();
+    dlg.className = '';
+    if (location.hash.endsWith('/console')) history.replaceState(null, '', `#/s/${enc(S.id)}/overview`);
+  }, { once: true });
+  dlg.showModal();
+}
 
 /* ---------- Aide (F1) ---------- */
 
 function helpDialog() {
   const dlg = $('dlg');
+  dlg.className = '';
   const sec = (title, ...lines) => h('section', { class: 'help-sec' },
     h('h3', {}, title),
     ...lines.map((l) => h('p', {}, l)));
@@ -76,8 +105,8 @@ function helpDialog() {
     h('h2', {}, 'Aide : utiliser cisco-admin'),
     h('div', { class: 'help' },
       sec('1. Se repérer',
-        'La page d’un switch le dessine comme le vrai boîtier : les ports impairs sont en haut, les ports pairs en bas.',
-        'Vert = port connecté · Gris clair = libre · Gris foncé = désactivé · Rouge = en erreur. Survolez un port pour voir ses informations.'),
+        'L’accueil montre la baie : un switch par unité, numérotée en U. La page d’un switch le dessine comme le vrai boîtier : ports impairs en haut, ports pairs en bas.',
+        'Vert = port connecté · Gris clair = libre · Gris foncé = désactivé · Rouge = en erreur. Un câble coloré sort de chaque port connecté : sa couleur dépend du VLAN.'),
       sec('2. Choisir des ports',
         h('span', {}, kbd('Clic'), ' : sélectionne un seul port.'),
         h('span', {}, kbd('Ctrl'), ' + ', kbd('Clic'), ' (', kbd('Cmd'), ' sur Mac) : ajoute ou retire un port de la sélection.'),
@@ -90,12 +119,15 @@ function helpDialog() {
       sec('4. Enregistrer',
         'Les changements sont actifs tout de suite mais perdus au redémarrage du switch tant qu’ils ne sont pas enregistrés.',
         'Ouvrez l’onglet « Configuration », vérifiez les différences, puis cliquez sur « Enregistrer (write memory) ».'),
-      sec('5. Limites',
+      sec('5. Console et commandes IOS (admin)',
+        'Le port bleu « CONSOLE » du switch ouvre une session SSH : un terminal s’affiche avec le switch et le câble console. Quelques commandes dangereuses sont bloquées.',
+        'L’onglet « Commandes IOS » liste chaque commande envoyée au switch : date, utilisateur, origine (application ou console) et résultat.'),
+      sec('6. Limites',
         'Les ports Fa0/1 et Fa0/2 sont réservés à la gestion : ils sont hachurés et ne sont pas modifiables.',
         'Un compte « lecteur » peut tout consulter mais ne peut rien modifier.'),
-      sec('6. Raccourcis',
+      sec('7. Raccourcis',
         h('span', {}, kbd('F1'), ' : ouvre ou ferme cette aide.'),
-        h('span', {}, kbd('Échap'), ' : ferme l’aide ou vide la sélection de ports.'))),
+        h('span', {}, kbd('Échap'), ' : ferme la fenêtre ouverte ou vide la sélection de ports.'))),
     h('div', { class: 'row end' }, h('button', { class: 'primary', onclick: () => dlg.close() }, 'Fermer')),
   );
   dlg.showModal();
@@ -119,10 +151,10 @@ function setupKeys() {
   });
 }
 
-/* ---------- Accueil : liste et gestion des switchs ---------- */
+/* ---------- Accueil : la baie ---------- */
 
 async function homeView() {
-  const grid = h('div', { class: 'grid' });
+  const rackHost = h('div', { class: 'rack-wrap' });
   let editing = null;
 
   const input = (name, placeholder, extra = {}) => h('input', { name, placeholder, ...extra });
@@ -166,32 +198,31 @@ async function homeView() {
     form.scrollIntoView({ behavior: 'smooth' });
   }
 
-  const card = (sw) =>
-    h('div', { class: 'card' },
-      h('h3', {}, sw.name),
-      h('p', { class: 'muted' }, `${sw.id} · ${sw.username ?? 'identifiants .env'}@${sw.host}:${sw.port}`),
-      h('a', { class: 'btn', href: `#/s/${enc(sw.id)}` }, 'Ouvrir'),
-      isAdmin ? h('div', { class: 'row' },
-        h('button', {
-          onclick: async () => {
-            const r = await run(() => api(`/api/switches/${enc(sw.id)}/probe`, { method: 'POST' }));
-            if (r && r !== true) toast(`${sw.id} joignable : ${r.data?.clock ?? 'OK'}`);
-          },
-        }, 'Tester'),
-        h('button', { onclick: () => startEdit(sw) }, 'Modifier'),
-        h('button', {
-          class: 'danger',
-          onclick: async () => {
-            if (!confirm(`Retirer ${sw.id} (${sw.name}) de la liste ?`)) return;
-            if (await run(() => api(`/api/switches/${enc(sw.id)}`, { method: 'DELETE' }), `${sw.id} retiré`)) reload();
-          },
-        }, 'Supprimer'),
-      ) : null,
-    );
+  async function onProbe(sw) {
+    const r = await run(() => api(`/api/switches/${enc(sw.id)}/probe`, { method: 'POST' }));
+    if (r && r !== true) toast(`${sw.id} joignable : ${r.data?.clock ?? 'OK'}`);
+    return Boolean(r);
+  }
+
+  async function onDelete(sw) {
+    if (!confirm(`Retirer ${sw.id} (${sw.name}) de la liste ?`)) return;
+    if (await run(() => api(`/api/switches/${enc(sw.id)}`, { method: 'DELETE' }), `${sw.id} retiré`)) reload();
+  }
 
   async function reload() {
     const { data } = await api('/api/switches');
-    grid.replaceChildren(...data.map(card));
+    rackHost.replaceChildren(
+      h('div', { class: 'rack-title' },
+        h('h1', {}, 'Salle serveur'),
+        h('span', { class: 'muted' }, `Baie 01 · ${data.length} équipement(s)`)),
+      rackHome({
+        h, enc, switches: data, isAdmin, onProbe, onEdit: startEdit, onDelete,
+        onAdd: () => {
+          reset();
+          form.scrollIntoView({ behavior: 'smooth' });
+          f.id.focus();
+        },
+      }));
   }
 
   form.addEventListener('submit', async (e) => {
@@ -215,16 +246,14 @@ async function homeView() {
       await reload();
     }
   });
-  $('swCancel')?.addEventListener('click', reset);
 
   view().replaceChildren(
     h('div', { class: 'sw-head' },
-      h('h1', {}, 'Switchs'),
       h('span', { class: 'spacer' }),
       h('button', { onclick: helpDialog }, 'Aide (F1)'),
     ),
-    grid,
-    isAdmin ? h('h2', {}, 'Ajouter ou modifier un switch') : null,
+    rackHost,
+    isAdmin ? h('h2', {}, 'Fiche équipement') : null,
     isAdmin ? form : null,
     isAdmin ? h('p', { class: 'muted' }, 'Empreinte facultative (vide = clé du switch non vérifiée). Pour l’obtenir : ssh-keyscan -t rsa ADRESSE | ssh-keygen -lf -') : null,
   );
@@ -270,7 +299,7 @@ async function switchView(id, tab) {
     const { data } = await api('/api/switches');
     S.sw = data.find((s) => s.id === id.toUpperCase());
     if (!S.sw) {
-      view().replaceChildren(h('p', { class: 'err' }, 'Switch introuvable'), h('a', { href: '#/' }, '← Switchs'));
+      view().replaceChildren(h('p', { class: 'err' }, 'Switch introuvable'), h('a', { href: '#/' }, '← Baie'));
       return;
     }
     S.id = S.sw.id;
@@ -282,16 +311,20 @@ async function switchView(id, tab) {
   S.overview = (await api(`${base()}/overview`)).data;
   S.badge = h('span', { class: 'badge idle' }, '');
 
+  const current = tab === 'console' ? 'overview' : tab;
   const tabs = [['overview', 'Switch'], ['ports', 'Liste des ports'], ['vlans', 'VLAN'], ['config', 'Configuration']];
+  if (isAdmin) tabs.push(['ioslog', 'Commandes IOS']);
+
   const body =
-    tab === 'ports' ? portsTab(S.overview)
-    : tab === 'vlans' ? vlansTab(S.overview)
-    : tab === 'config' ? await configTab()
+    current === 'ports' ? portsTab(S.overview)
+    : current === 'vlans' ? vlansTab(S.overview)
+    : current === 'config' ? await configTab()
+    : current === 'ioslog' && isAdmin ? ioslogTab()
     : overviewTab(S.overview);
 
   view().replaceChildren(
     h('div', { class: 'sw-head' },
-      h('a', { href: '#/' }, '← Switchs'),
+      h('a', { href: '#/' }, '← Baie'),
       h('h1', {}, S.sw.name),
       h('span', { class: 'muted' }, `${S.sw.id} · ${S.sw.host}`),
       S.badge,
@@ -300,12 +333,14 @@ async function switchView(id, tab) {
       h('button', { onclick: helpDialog }, 'Aide (F1)'),
     ),
     h('nav', { class: 'tabs' },
-      ...tabs.map(([k, label]) => h('a', { href: `#/s/${enc(S.id)}/${k}`, class: k === tab ? 'tab on' : 'tab' }, label))),
+      ...tabs.map(([k, label]) => h('a', { href: `#/s/${enc(S.id)}/${k}`, class: k === current ? 'tab on' : 'tab' }, label))),
     body,
   );
 
-  if (tab !== 'config' && !S.config) loadConfig();
+  if (current !== 'config' && !S.config) loadConfig();
   else setBadge();
+
+  if (tab === 'console' && isAdmin) openConsole();
 }
 
 /* ---------- Onglet : le switch (face avant + interface) ---------- */
@@ -333,17 +368,29 @@ function faceplate(o) {
   S.btns = new Map();
   S.order = [];
 
+  const consoleGroup = h('div', { class: 'fgroup console-group' },
+    h('small', {}, 'Console'),
+    h('button', {
+      type: 'button',
+      class: 'console-port',
+      disabled: !isAdmin,
+      title: isAdmin ? 'Ouvrir la console SSH (port console)' : 'Réservé aux administrateurs',
+      onclick: openConsole,
+    }, h('span', { class: 'rj45' }), h('small', {}, 'CONSOLE')));
+
   const groupEls = [...groups].map(([prefix, ports]) => {
     ports.sort(cmpPorts);
     ports.forEach((p) => S.order.push(p.port));
     const grid = h('div', { class: `fgrid ${ports.length > 4 ? 'r2' : 'r1'}` },
       ...ports.map((p) => {
+        const idx = Number(/(\d+)$/.exec(p.port)?.[1] ?? 0);
         const b = h('button', {
           type: 'button',
-          class: `pt ${statusClass(p.status)}${isMgmt(p.port) ? ' lock' : ''}`,
+          class: `pt ${statusClass(p.status)}${isMgmt(p.port) ? ' lock' : ''} ${idx % 2 ? 'top' : 'bot'}`,
           title: `${p.port} · ${p.status} · VLAN ${p.vlan}${p.name ? ` · ${p.name}` : ''}${isMgmt(p.port) ? ' · port de gestion' : ''}`,
           onclick: (e) => onPortClick(e, p.port),
         }, p.port.replace(/^[A-Za-z]+/, ''));
+        b.style.setProperty('--cable', cableColor(p.vlan));
         S.btns.set(p.port, b);
         return b;
       }));
@@ -352,13 +399,14 @@ function faceplate(o) {
 
   return h('div', { class: 'faceplate' },
     h('div', { class: 'fhead' }, h('span', {}, S.sw.name), h('span', {}, `${S.sw.id} · ${S.sw.host}`)),
+    consoleGroup,
     ...groupEls,
     h('div', { class: 'legend' },
       h('span', {}, h('i', { class: 'dot ok' }), 'Connecté'),
       h('span', {}, h('i', { class: 'dot idle' }), 'Libre'),
       h('span', {}, h('i', { class: 'dot off' }), 'Désactivé'),
       h('span', {}, h('i', { class: 'dot bad' }), 'Erreur'),
-      h('span', { class: 'tip' }, 'Ctrl + clic : plusieurs ports · Maj + clic : une plage · F1 : aide')),
+      h('span', { class: 'tip' }, 'Ctrl + clic : plusieurs ports · Maj + clic : une plage · câble = couleur du VLAN · F1 : aide')),
   );
 }
 
@@ -654,7 +702,7 @@ async function route() {
   if (!ok) {
     view().replaceChildren(h('div', { class: 'card' },
       h('p', {}, 'Impossible de charger cette page.'),
-      h('a', { href: '#/' }, '← Switchs')));
+      h('a', { href: '#/' }, '← Baie')));
   }
 }
 
