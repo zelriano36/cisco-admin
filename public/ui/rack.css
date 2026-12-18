@@ -1,0 +1,93 @@
+/* Thème « salle serveur » : baie 19 pouces (chargé en dernier) */
+:root{--bg:#0b0e13;--card:#141922;--text:#e6e9ee;--ink:#e6e9ee;--muted:#8d95a3;--line:#262d38;--acc:#ff7a1a;--brand:#ff7a1a;--dark:#07090c;--ok:#3ddc84;--warn:#f5b942;--bad:#ff5c4d;--off:#667080;--idle:#4a5361;--u:48px;color-scheme:dark}
+body{background:radial-gradient(900px 420px at 50% -120px,#1c2430 0,transparent 70%),#0b0e13}
+main{max-width:1180px}
+h1{font-family:var(--mono);letter-spacing:.04em}
+.bar{background:linear-gradient(#10141b,#07090c);border-bottom:2px solid var(--acc)}
+.bar strong::before{content:"";display:inline-block;width:.6rem;height:.6rem;margin-right:.55rem;background:var(--acc);box-shadow:0 0 8px var(--acc)}
+.card{background:linear-gradient(#171d27,#131820);border-color:#273040}
+input,select,textarea{background:#0e1219;border-color:#2b3340}
+button,a.btn{background:#171d27;border-color:#2b3340}
+button.primary{background:var(--acc);border-color:var(--acc);color:#0b0e13;font-weight:650}
+.tablewrap{background:#10141b;border-color:#262d38}
+dialog{background:#10141b;color:var(--text);border:1px solid #2b3340;border-top:4px solid var(--acc)}
+dialog::backdrop{background:rgba(3,5,8,.72)}
+
+/* Voyants */
+.lamp{display:inline-block;width:8px;height:8px;margin-right:.35rem;border-radius:50%;background:#3a424f}
+.lamp.ok{background:var(--ok);box-shadow:0 0 7px var(--ok)}
+.lamp.bad{background:var(--bad);box-shadow:0 0 7px var(--bad)}
+.lamp.warn{background:var(--warn);box-shadow:0 0 7px var(--warn);animation:blink .6s steps(2) infinite}
+@keyframes blink{50%{opacity:.25}}
+
+/* Baie */
+.rack-title{display:flex;align-items:baseline;gap:1rem;max-width:1040px;margin:0 auto .8rem}
+.rack-title h1{margin:0;font-size:1.4rem;text-transform:uppercase}
+.rack{display:grid;grid-template-columns:36px minmax(0,1fr) 36px;max-width:1040px;margin:0 auto 2rem;background:#0d1117;border:1px solid #2b3340;border-top:6px solid #1c232d;border-radius:4px;box-shadow:0 30px 80px rgba(0,0,0,.65),0 0 0 6px #151b24}
+.rail{background:linear-gradient(90deg,#222a35,#171d26)}
+.rail .u{box-sizing:border-box;height:var(--u);display:flex;align-items:center;justify-content:center;border-bottom:1px solid #0b0e13;font:700 .66rem var(--mono);color:#6b7586;background:radial-gradient(circle at 50% 18%,#05070a 0 3px,transparent 4px),radial-gradient(circle at 50% 82%,#05070a 0 3px,transparent 4px)}
+.rack-units{min-width:0;background:#0a0d12}
+.unit{box-sizing:border-box;min-height:calc(var(--u)*2);display:grid;grid-template-columns:26px 1fr 26px;background:linear-gradient(#2e3541,#222834 14%,#1a1f29 86%,#10141a);border-top:1px solid #3d4757;border-bottom:1px solid #05070a}
+.ear{display:flex;flex-direction:column;justify-content:space-around;align-items:center;background:linear-gradient(90deg,#3b4452,#2a313c)}
+.ear i{width:10px;height:10px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#8a94a5,#2a303a);box-shadow:inset 0 0 0 1px rgba(0,0,0,.45)}
+.unit-body{display:grid;grid-template-columns:minmax(190px,250px) 1fr auto;gap:1rem;align-items:center;padding:.5rem 1rem}
+.unit-id{display:grid;gap:.15rem;min-width:0}
+.unit-id strong{font-size:1rem;letter-spacing:.03em}
+.unit-id .mono{font-size:.72rem;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.leds{display:flex;gap:.9rem;margin-top:.25rem;font:600 .62rem var(--mono);letter-spacing:.1em;color:#7d8696}
+.jacks{display:grid;grid-template-columns:repeat(12,16px);grid-auto-rows:13px;gap:3px 4px;justify-content:center}
+.jacks i{background:#05070a;border:1px solid #3a4352;border-bottom:3px solid #b08a2e;border-radius:2px}
+.unit-side{display:flex;align-items:center;gap:.8rem}
+.unit .acts{flex-direction:column;align-items:stretch;gap:.25rem}
+.unit .acts button,.unit .acts a.btn{font-size:.72rem;padding:.2rem .6rem;text-align:center}
+.cable-mgr{position:relative;box-sizing:border-box;height:var(--u);background:#11151c;border-top:1px solid #2a323e;border-bottom:1px solid #05070a}
+.cable-mgr svg{position:absolute;inset:0;width:100%;height:100%}
+.wire{fill:none;stroke-width:3;stroke-linecap:round;vector-effect:non-scaling-stroke}
+.blank{display:flex;align-items:center;justify-content:center;box-sizing:border-box;width:100%;height:var(--u);padding:0;border:0;border-bottom:1px solid #05070a;border-radius:0;background:repeating-linear-gradient(135deg,#171c24 0 8px,#141920 8px 16px);color:#5d6676;font:600 .72rem var(--mono);letter-spacing:.12em;text-transform:uppercase}
+button.blank{color:var(--acc);cursor:pointer}
+button.blank:hover{background:repeating-linear-gradient(135deg,#1f2530 0 8px,#1b212a 8px 16px)}
+
+/* Port console (bleu, comme sur le matériel) */
+.console-port{display:inline-flex;flex-direction:column;align-items:center;gap:3px;padding:4px 8px 3px;background:#0e3a5c;border:1px solid #2b82c4;border-radius:3px;color:#9fd3ff;text-decoration:none;cursor:pointer}
+.console-port:hover:not(:disabled){background:#134c78;box-shadow:0 0 10px rgba(56,189,248,.45)}
+.console-port:disabled{opacity:.35;cursor:not-allowed}
+.console-port .rj45{display:block;width:24px;height:16px;background:linear-gradient(#06223a 70%,#c9a24a 70%);border:1px solid #66b2ee;border-radius:2px}
+.console-port small{font:700 .55rem var(--mono);letter-spacing:.12em}
+
+/* Face avant du switch : métal, vis et câbles */
+.faceplate{position:relative;background:linear-gradient(#2e3541,#1d232d);border:1px solid #3a4352;border-radius:4px;padding:2.1rem 1.6rem 3rem;overflow:visible;box-shadow:inset 0 1px 0 #485264,0 12px 30px rgba(0,0,0,.45)}
+.faceplate::before,.faceplate::after{content:"";position:absolute;top:50%;width:12px;height:12px;margin-top:-6px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#8a94a5,#2a303a)}
+.faceplate::before{left:.5rem}
+.faceplate::after{right:.5rem}
+.fgroup,.fgrid{overflow:visible}
+.pt{position:relative}
+.pt.ok::after{content:"";position:absolute;left:50%;width:4px;margin-left:-2px;background:var(--cable,#8b93a1);box-shadow:0 0 0 1px rgba(0,0,0,.45);pointer-events:none}
+.pt.ok.bot::after{top:100%;height:26px;border-radius:0 0 4px 4px}
+.pt.ok.top::after{bottom:100%;height:16px;border-radius:4px 4px 0 0}
+
+/* Fenêtre de la console */
+dialog.wide{width:min(1000px,96vw);max-width:96vw;padding:0}
+.dlg-head{display:flex;align-items:center;justify-content:space-between;padding:.6rem 1rem;border-bottom:1px solid var(--line)}
+.dlg-head h2{margin:0;font-size:1rem}
+.scene{display:block;width:100%;height:auto;background:#0b0e13;border-bottom:1px solid var(--line)}
+.scene .chassis{fill:#262d38;stroke:#3a4352}
+.scene .ear-r{fill:#38414f}
+.scene .jack{fill:#05070a;stroke:#3a4352;stroke-width:1}
+.scene .jack.up{stroke:var(--ok)}
+.scene .cport{fill:#0e3a5c;stroke:#2b82c4}
+.scene .cport-in{fill:#06223a;stroke:#66b2ee}
+.scene .ccable{fill:none;stroke:#38bdf8;stroke-width:5;stroke-linecap:round;stroke-dasharray:6 8;opacity:.4}
+.scene.on .ccable{opacity:1;animation:flow .8s linear infinite}
+@keyframes flow{to{stroke-dashoffset:-14}}
+.scene .bezel{fill:#2a313c;stroke:#3a4352}
+.scene .screen{fill:#06130e;stroke:#2b3340}
+.scene.on .screen{stroke:var(--ok)}
+.scene text{fill:#9aa3b2;font:600 10px ui-monospace,Menlo,Consolas,monospace}
+.scene .t-name{fill:#e6e9ee;font-size:12px}
+.scene .t-console{fill:#9fd3ff;font-size:8px;letter-spacing:.1em}
+.scene .t-scr{fill:#7fd6a0}
+.dlg-body{padding:1rem}
+dialog.wide .console-view{padding:1rem}
+dialog.wide .term .term-out{height:38vh}
+
+@media (max-width:820px){.unit-body{grid-template-columns:1fr}.jacks{display:none}}

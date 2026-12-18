@@ -1,15 +1,12 @@
-// Onglets « Console SSH » et « Commandes IOS » (administrateurs).
+// Console SSH (fenêtre du port console) et journal des commandes IOS.
 export function createConsoleUi({ S, h, api }) {
-  /* ---------- Console SSH ---------- */
-
-  function consoleTab() {
-    const switchId = S.id;
-    const url = `/api/console/${encodeURIComponent(switchId)}`;
+  function consoleTab({ onState, autoOpen = false } = {}) {
+    const url = `/api/console/${encodeURIComponent(S.id)}`;
     const out = h('pre', { class: 'term-out' });
     const promptEl = h('span', { class: 'term-prompt' }, '');
-    const input = h('input', { type: 'text', autocomplete: 'off', spellcheck: 'false', disabled: true, placeholder: 'Ouvrez la console pour saisir une commande IOS' });
+    const input = h('input', { type: 'text', autocomplete: 'off', spellcheck: 'false', disabled: true, placeholder: 'Saisissez une commande IOS' });
     const status = h('span', { class: 'term-status' }, 'fermée');
-    const toggle = h('button', { type: 'button', class: 'primary' }, 'Ouvrir la console');
+    const toggle = h('button', { type: 'button', class: 'primary' }, 'Ouvrir la session');
     const clear = h('button', { type: 'button' }, 'Effacer');
     const form = h('form', { class: 'term-in' }, promptEl, input);
 
@@ -17,6 +14,7 @@ export function createConsoleUi({ S, h, api }) {
     let cursor = 0;
     let open = false;
     let busy = false;
+    let disposed = false;
 
     const write = (text, cls) => {
       out.append(h('span', { class: cls }, `${text}\n`));
@@ -29,8 +27,9 @@ export function createConsoleUi({ S, h, api }) {
       promptEl.textContent = value ? prompt : '';
       status.textContent = value ? 'connectée' : 'fermée';
       status.className = `term-status${value ? ' on' : ''}`;
-      toggle.textContent = value ? 'Fermer la console' : 'Ouvrir la console';
+      toggle.textContent = value ? 'Fermer la session' : 'Ouvrir la session';
       toggle.className = value ? '' : 'primary';
+      onState?.(value);
       if (value) input.focus();
     };
 
@@ -39,6 +38,10 @@ export function createConsoleUi({ S, h, api }) {
       write(`Connexion à ${S.sw.host}…`, 'term-info');
       try {
         const { data } = await api(`${url}/open`, { method: 'POST' });
+        if (disposed) {
+          await api(`${url}/close`, { method: 'POST' }).catch(() => {});
+          return;
+        }
         setOpen(true, data.prompt);
         write('Session ouverte. Fermeture automatique après 5 min d’inactivité.', 'term-info');
       } catch (e) {
@@ -98,16 +101,8 @@ export function createConsoleUi({ S, h, api }) {
       }
     });
 
-    // Ferme la session côté serveur quand on quitte l'onglet.
-    const onLeave = () => {
-      if (location.hash.includes('/console')) return;
-      closeRemote(true);
-      window.removeEventListener('hashchange', onLeave);
-    };
-    window.addEventListener('hashchange', onLeave);
-
-    return h('div', { class: 'console-view' },
-      h('p', { class: 'muted note' }, 'Console réservée aux administrateurs. Chaque commande est enregistrée dans l’onglet « Commandes IOS ». Bloquées : reload, erase, delete, copy (sauf running-config vers startup-config), comptes locaux, mot de passe enable, SSH, lignes VTY et console. Le point d’interrogation n’est pas pris en charge.'),
+    const el = h('div', { class: 'console-view' },
+      h('p', { class: 'muted note' }, 'Chaque commande est enregistrée dans l’onglet « Commandes IOS ». Bloquées : reload, erase, delete, copy (sauf running-config vers startup-config), comptes locaux, mot de passe enable, SSH, lignes VTY et console. Le point d’interrogation n’est pas pris en charge.'),
       h('div', { class: 'term' },
         h('div', { class: 'term-bar' },
           h('span', { class: 'term-host' }, `${S.sw.name} · ${S.sw.host}`),
@@ -117,6 +112,15 @@ export function createConsoleUi({ S, h, api }) {
           toggle),
         out,
         form));
+
+    if (autoOpen) queueMicrotask(openRemote);
+    return {
+      el,
+      dispose: () => {
+        disposed = true;
+        closeRemote(true);
+      },
+    };
   }
 
   /* ---------- Journal des commandes IOS ---------- */
