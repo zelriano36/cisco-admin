@@ -5,12 +5,12 @@ import { AppError, ValidationError } from '../errors.js';
 import { parseVlanBrief } from './overview.service.js';
 
 const PORT_RE = /^(Fa|Gi|Te|Fo|Twe)(\d+(?:\/\d+){1,2})$/i;
-const ALLOWED = [
+export const ALLOWED = [
   'description', 'mode', 'accessVlan', 'trunkNative', 'trunkAllowed', 'speed',
   'duplex', 'portfast', 'bpduguard', 'poe', 'portSecurity',
 ];
 // Ports qu'on ne doit pas toucher (lien montant, port de gestion), ex. PROTECTED_PORTS=Gi0/1,Gi0/2
-const PROTECTED = new Set(
+export const PROTECTED = new Set(
   (process.env.PROTECTED_PORTS ?? '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean),
 );
 
@@ -65,7 +65,7 @@ const bool = (v, label) => {
   return v;
 };
 
-function buildPlan(s) {
+export function buildPlan(s) {
   const commands = [];
   const checks = [];
   const vlans = [];
@@ -192,7 +192,7 @@ function buildPlan(s) {
 
 // IOS crée parfois le VLAN en répondant "% Access VLAN does not exist", ce que
 // le client SSH traite comme une erreur : on vérifie donc l'existence avant.
-async function assertVlansExist(ids) {
+export async function assertVlansExist(ids) {
   const need = [...new Set(ids)].filter((v) => v !== 1);
   if (!need.length) return;
   const [{ output }] = await runCommands(getTarget(), ['show vlan brief']);
@@ -201,7 +201,7 @@ async function assertVlansExist(ids) {
   if (missing.length) throw new ValidationError(`VLAN inexistant(s) : ${missing.join(', ')}`);
 }
 
-const configLines = (output) =>
+export const configLines = (output) =>
   output
     .split('\n')
     .map((l) => l.trim())

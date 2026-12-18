@@ -10,6 +10,7 @@ import { createVlan, renameVlan, deleteVlan } from '../services/vlan.service.js'
 import { getOverview, invalidateOverview } from '../services/overview.service.js';
 import { getConfigDiff, saveConfig } from '../services/config.service.js';
 import { getPortDetail, configurePort } from '../services/portConfig.service.js';
+import { configureRange } from '../services/portRange.service.js';
 import {
   listSwitches,
   createSwitch,
@@ -181,6 +182,16 @@ router.put('/:id/port', requireRole('admin'), async (req, res, next) => {
     }
 
     const data = await exclusive(id, target, () => configurePort(port, settings, req.user.username));
+    res.json({ success: true, data });
+  } catch (e) { next(e); }
+});
+
+// Plusieurs ports d'un coup : { range: "Fa0/3-12" } ou { ports: ["Fa0/3", "Fa0/4"] },
+// avec { settings: {…} } (mêmes champs que PUT /port) et/ou { enabled: true|false }.
+router.put('/:id/ports', requireRole('admin'), async (req, res, next) => {
+  try {
+    const { id, target } = await resolveSwitch(req.params.id);
+    const data = await exclusive(id, target, () => configureRange(req.body ?? {}, req.user.username));
     res.json({ success: true, data });
   } catch (e) { next(e); }
 });
