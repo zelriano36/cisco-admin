@@ -1,0 +1,18 @@
+/* Console : plein écran et auto-complétion */
+dialog.wide.full{width:100vw;height:100vh;max-width:100vw;max-height:100vh;margin:0;border:0;border-radius:0}
+dialog.wide.full[open]{display:flex;flex-direction:column}
+dialog.full .dlg-head{flex:none}
+dialog.full .scene{flex:none;height:150px}
+dialog.full .console-view{flex:1;display:flex;flex-direction:column;min-height:0;padding:.8rem 1rem 1rem}
+dialog.full .console-view .note{flex:none}
+dialog.full .term{flex:1;display:flex;flex-direction:column;min-height:0;font-size:1rem}
+dialog.full .term .term-out{flex:1;height:auto;min-height:0}
+
+.term-in{position:relative}
+.ac{position:absolute;left:0;right:0;bottom:100%;z-index:20;max-height:15rem;margin:0;padding:.25rem;overflow:auto;list-style:none;background:#161b23;border:1px solid #2d3441;border-bottom:0;box-shadow:0 -8px 24px rgba(0,0,0,.45)}
+.ac li{display:flex;justify-content:space-between;gap:1rem;padding:.25rem .6rem;border-radius:4px;cursor:pointer}
+.ac li.on,.ac li:hover{background:#243044}
+.ac-cmd{color:#e6e9ee;white-space:pre}
+.ac-desc{color:#7d8696;font-size:.78rem;text-align:right}
+.term-hint{padding:.3rem 1rem;border-top:1px solid #20262f;background:#0f1216;color:#6b7586;font-size:.72rem}
+.term-hint kbd{padding:0 .3rem;border:1px solid #2d3441;border-radius:3px;font:inherit;color:#9aa3b2}
