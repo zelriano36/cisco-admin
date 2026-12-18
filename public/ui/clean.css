@@ -1,0 +1,71 @@
+/* Refonte visuelle : base sobre, chargée après theme.css */
+:root{--r:8px}
+body{background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;line-height:1.5;-webkit-font-smoothing:antialiased}
+.hidden{display:none !important}
+main{max-width:1280px;margin:0 auto;padding:1.5rem 1.5rem 3rem}
+h1,h2,h3{line-height:1.25}
+.muted{color:var(--muted)}
+.small{font-size:.78rem}
+.nowrap{white-space:nowrap}
+.spacer{flex:1}
+.err{color:var(--bad)}
+
+/* Barre du haut */
+.bar{display:flex;align-items:center;gap:.35rem;padding:.55rem 1.5rem;background:var(--dark);color:#e7e4dc;border-bottom:3px solid var(--acc)}
+.bar strong{margin-right:1rem;font-size:.82rem;letter-spacing:.14em;text-transform:uppercase}
+.bar a{color:#cfd3da;text-decoration:none;padding:.35rem .75rem;border-radius:5px;font-size:.9rem}
+.bar a:hover,.bar a.active{background:rgba(255,255,255,.12);color:#fff}
+.bar .muted{color:#9aa0ab;font-size:.85rem;margin-right:.4rem}
+.bar button{background:transparent;color:#e7e4dc;border:1px solid rgba(255,255,255,.28)}
+.bar button:hover{background:rgba(255,255,255,.1)}
+
+/* Cartes, boutons, champs */
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:1.1rem 1.25rem}
+button,a.btn{font:inherit;font-size:.88rem;padding:.4rem .85rem;border-radius:6px;border:1px solid var(--line);background:var(--card);color:var(--text);cursor:pointer;text-decoration:none;display:inline-block}
+button:hover:not(:disabled),a.btn:hover{border-color:var(--muted)}
+button:disabled{opacity:.45;cursor:not-allowed}
+button.primary{background:var(--acc);border-color:var(--acc);color:#fff}
+button.primary:hover:not(:disabled){filter:brightness(1.08)}
+button.danger{color:var(--bad);border-color:color-mix(in srgb,var(--bad) 45%,var(--line))}
+button.danger:hover:not(:disabled){background:color-mix(in srgb,var(--bad) 10%,var(--card))}
+input,select,textarea{font:inherit;font-size:.9rem;padding:.4rem .6rem;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--text)}
+input[type=checkbox]{padding:0;border:0;width:1rem;height:1rem;accent-color:var(--acc)}
+input:focus,select:focus,textarea:focus,button:focus-visible{outline:2px solid color-mix(in srgb,var(--acc) 55%,transparent);outline-offset:1px}
+.row{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center}
+.row.end{justify-content:flex-end}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:1rem;margin-bottom:1.5rem}
+
+/* Tableaux */
+table{border-collapse:collapse;width:100%;font-size:.9rem}
+th{font-size:.72rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);text-align:left;font-weight:650;padding:.6rem .8rem;border-bottom:1px solid var(--line);background:color-mix(in srgb,var(--text) 3%,var(--card))}
+td{padding:.55rem .8rem;border-top:1px solid var(--line);vertical-align:middle}
+tbody tr:hover td{background:color-mix(in srgb,var(--text) 3%,transparent)}
+
+/* Connexion */
+.login-wrap:not(.hidden){display:grid;place-items:center;min-height:100vh;background:var(--bg)}
+.login-wrap form{display:grid;gap:.8rem;width:min(340px,90vw);padding:1.8rem;background:var(--card);border:1px solid var(--line);border-top:4px solid var(--acc);border-radius:var(--r)}
+.login-wrap h2{margin:0;font-size:1rem;text-transform:uppercase;letter-spacing:.12em}
+
+/* Console SSH */
+.console-view .note{margin:0 0 .8rem;font-size:.85rem;max-width:90ch}
+.term{background:#0f1216;color:#d7dce4;border:1px solid #2d323b;border-radius:var(--r);font-family:var(--mono);font-size:.86rem;overflow:hidden}
+.term-bar{display:flex;align-items:center;gap:.8rem;padding:.5rem .8rem;background:#161a20;border-bottom:1px solid #2d323b;color:#9aa0ab}
+.term-bar button{font-size:.8rem;padding:.25rem .7rem}
+.term-host{font-weight:650;color:#e7e4dc}
+.term-status{font-size:.75rem;text-transform:uppercase;letter-spacing:.08em}
+.term-status::before{content:"";display:inline-block;width:.55rem;height:.55rem;margin-right:.4rem;border-radius:50%;background:#7b7f87}
+.term-status.on{color:#7fd6a0}
+.term-status.on::before{background:#4fae78}
+.term .term-out{margin:0;padding:.8rem 1rem;height:52vh;overflow:auto;white-space:pre-wrap;word-break:break-word;background:transparent;color:inherit;border:0;border-radius:0}
+.term-cmd{color:#7fd6a0}
+.term-err{color:#ff8a75}
+.term-info{color:#8b93a1;font-style:italic}
+.term-in{display:flex;align-items:center;gap:.5rem;padding:.5rem 1rem;border-top:1px solid #2d323b;background:#12161b}
+.term-prompt{color:#7fd6a0;white-space:nowrap}
+.term .term-in input{flex:1;padding:.25rem 0;border:0;border-radius:0;background:transparent;color:#fff;font:inherit;outline:none}
+
+/* Journal des commandes IOS */
+.itable td{vertical-align:top}
+.itable pre.cmds{margin:0;padding:0;border:0;background:none;font-family:var(--mono);font-size:.82rem;white-space:pre-wrap;word-break:break-word}
+.src{display:inline-block;padding:.05rem .45rem;border:1px solid var(--line);border-radius:3px;font-size:.72rem;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--muted)}
+.src.console{color:var(--acc);border-color:var(--acc)}

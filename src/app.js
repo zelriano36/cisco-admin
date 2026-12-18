@@ -10,9 +10,11 @@ import { csrf } from './middlewares/csrf.js';
 import requireAuth from './middlewares/requireAuth.js';
 import requireRole from './middlewares/requireRole.js';
 import errorHandler from './middlewares/errorHandler.js';
+import { actorMiddleware } from './cisco/actor.js';
 
 import authRoutes from './routes/auth.routes.js';
 import switchesRoutes from './routes/switches.routes.js';
+import consoleRoutes from './routes/console.routes.js';
 import usersRoutes from './routes/users.routes.js';
 import journalRoutes from './routes/journal.routes.js';
 
@@ -43,9 +45,10 @@ app.use(
 // 2. CSRF sur l’API
 app.use('/api', csrf);
 
-// 3. Routes API
+// 3. Routes API (actorMiddleware : l'utilisateur est retrouvé par le journal des commandes IOS)
 app.use('/api/auth', authRoutes);
-app.use('/api/switches', requireAuth, switchesRoutes);
+app.use('/api/switches', requireAuth, actorMiddleware, switchesRoutes);
+app.use('/api/console', requireAuth, requireRole('admin'), actorMiddleware, consoleRoutes);
 app.use('/api/users', requireAuth, requireRole('admin'), usersRoutes);
 app.use('/api/journal', requireAuth, requireRole('admin'), journalRoutes);
 

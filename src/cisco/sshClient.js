@@ -1,5 +1,6 @@
 import ssh2 from 'ssh2';
 import config from '../config.js';
+import { logCommands } from '../services/iosJournal.service.js';
 
 import {
   TimeoutError,
@@ -16,7 +17,7 @@ const PROMPT_RE = /^[\w.-]+(?:\([\w./:-]+\))?[>#]\s*$/;
 const IOS_ERROR_RE = /^% .+/m;
 
 // Algorithmes historiques nécessaires à certains équipements Cisco.
-const legacyAlgorithms = {
+export const legacyAlgorithms = {
   kex: { append: ['diffie-hellman-group14-sha1'] },
   cipher: { append: ['aes128-cbc', 'aes192-cbc', 'aes256-cbc', '3des-cbc'] },
   serverHostKey: { append: ['ssh-rsa'] },
@@ -24,7 +25,7 @@ const legacyAlgorithms = {
 };
 
 // Conversion du hash SSH en empreinte SHA256.
-function toFingerprint(hexHash) {
+export function toFingerprint(hexHash) {
   return (
     'SHA256:' +
     Buffer.from(hexHash, 'hex').toString('base64').replace(/=+$/, '')
@@ -96,7 +97,7 @@ function validateCommands(commands) {
  * @param {object} options
  * @returns {Promise<Array<{command: string, output: string}>>}
  */
-export function runCommands(
+function runCommandsRaw(
   target,
   commands,
   { timeoutMs = config.ssh.timeoutMs } = {},
@@ -288,4 +289,19 @@ export function runCommands(
 
     conn.connect(connectOptions);
   });
+}
+
+// Point d'entrée de l'application : exécute les commandes et les inscrit au journal IOS.
+export async function runCommands(target, commands, options) {
+  const started = Date.now();
+  const entry = { host: target?.host, name: target?.name, commands: Array.isArray(commands) ? commands : [], source: 'app' };
+
+  try {
+    const results = await runCommandsRaw(target, commands, options);
+    logCommands({ ...entry, ok: true, ms: Date.now() - started });
+    return results;
+  } catch (error) {
+    logCommands({ ...entry, ok: false, error: error.message, ms: Date.now() - started });
+    throw error;
+  }
 }
